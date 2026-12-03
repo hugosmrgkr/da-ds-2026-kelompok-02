@@ -8,20 +8,32 @@ import re
 from datetime import datetime, date
 
 
-FRUIT_NO = "Tidak Makan Buah"
-FRUIT_YES = "Makan Buah"
+FRUIT_NO = "Tidak"
+FRUIT_YES = "Ya"
 
 # Kontrak CSV sintetis lama tetap utuh agar fingerprint/artefak model sintetis tidak berubah.
 FRUIT_SYNTHETIC = ["Tidak mengonsumsi buah", "1 porsi", "2 porsi", "3 porsi atau lebih"]
 
-# Pertanyaan asin/olahan (soal 21) menggabungkan dua jenis makanan ("asin ATAU olahan") dalam satu
-# hitungan frekuensi, sehingga angka 1/2/3 kali tidak bisa dipastikan mengacu ke jenis yang mana.
-# Keputusan tim (revisi praproses): data AKTUAL disederhanakan menjadi biner "Makan" / "Tidak Makan".
-# Judul grafik/kolom tetap menyebut "asin/olahan" agar label pendek ini tidak disalahpahami.
-SALTY_NO = "Tidak Makan"
-SALTY_YES = "Makan"
-# Kontrak CSV sintetis lama tetap utuh agar fingerprint/artefak model sintetis tidak berubah.
+# Label hasil preprocessing data aktual. Semua variabel konsumsi biner memakai Ya/Tidak.
+SALTY_NO = "Tidak"
+SALTY_YES = "Ya"
 SALTY_SYNTHETIC = ["Tidak sama sekali", "1 kali", "2 kali", "3 kali atau lebih"]
+
+VEGETABLE_NO = "Tidak"
+VEGETABLE_YES = "Ya"
+VEGETABLE_SYNTHETIC = ["Tidak mengonsumsi sayur", "1 porsi", "2 porsi", "3 porsi atau lebih"]
+
+CAFFEINE_NO = "Tidak"
+CAFFEINE_YES = "Ya"
+CAFFEINE_SYNTHETIC = ["Tidak mengonsumsi", "1 gelas", "2 gelas", "3 gelas atau lebih"]
+
+SMOKED_NO = "Tidak"
+SMOKED_YES = "Ya"
+SMOKED_SYNTHETIC = ["Ya", "Tidak", "Tidak berlaku karena saya tidak merokok"]
+
+SITTING_SYNTHETIC = ["Kurang dari 4 jam", "4–7 jam", "8–10 jam", "Lebih dari 10 jam"]
+SITTING_ACTUAL = ["<4 jam", "4–7 jam", "8–10 jam", ">10 jam"]
+
 _NUMBER_WORDS = ("satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan", "sepuluh")
 
 
@@ -210,14 +222,14 @@ DAILY_FIELDS.extend([
 
     field(
         "sitting",
-        "category",
-        categories=[
-            "Kurang dari 4 jam",
-            "4–7 jam",
-            "8–10 jam",
-            "Lebih dari 10 jam"
-        ],
-        max_length=90
+        "sitting",
+        categories=SITTING_ACTUAL,
+        max_length=90,
+        note=(
+            "Data aktual memakai label ringkas: <4 jam, 4–7 jam, 8–10 jam, >10 jam. "
+            "Kategori sumber yang berbentuk kalimat dipetakan tanpa mengubah batas rentangnya. "
+            "Label asli tetap dipertahankan untuk data sintetis."
+        )
     ),
 
     field(
@@ -234,12 +246,9 @@ DAILY_FIELDS.extend([
         categories=[SALTY_NO, SALTY_YES],
         max_length=90,
         note=(
-            "Data AKTUAL (bukan sintetis): soal 21 menggabungkan asin dan olahan "
-            "dalam satu frekuensi, sehingga jumlah pasti tidak dipakai. "
-            "'Tidak sama sekali' = Tidak Makan; "
-            "'1 kali', '2 kali', dan '3 kali atau lebih' = Makan. "
-            "Jawaban 'Makan' / 'Tidak Makan' dari formulir revisi diterima apa adanya. "
-            "Jawaban lain tidak ditebak."
+            "Data AKTUAL: soal 21 menggabungkan makanan asin ATAU olahan, sehingga "
+            "jawaban frekuensi disederhanakan menjadi Ya/Tidak. 'Tidak sama sekali' = Tidak; "
+            "1 kali, 2 kali, dan 3 kali atau lebih = Ya. Jawaban kosong tetap missing."
         )
     ),
 
@@ -249,45 +258,44 @@ DAILY_FIELDS.extend([
         categories=[FRUIT_NO, FRUIT_YES],
         max_length=90,
         note=(
-            "Data AKTUAL (bukan sintetis): keputusan tim, "
-            "jawaban bernilai (1 porsi, 2, dua, satu, dst.) atau 'Makan Buah' = Makan Buah; "
-            "kosong, 0, '-', 'tidak' atau 'Tidak Makan Buah' = Tidak Makan Buah."
+            "Data AKTUAL: konsumsi buah disederhanakan menjadi Ya/Tidak. "
+            "Jawaban porsi positif atau 'Makan Buah' = Ya; jawaban negatif atau 0 = Tidak. "
+            "Jawaban kosong atau penanda kosong tetap missing, bukan Tidak."
         )
     ),
 
     field(
         "vegetable",
-        "category",
-        categories=[
-            "Tidak mengonsumsi sayur",
-            "1 porsi",
-            "2 porsi",
-            "3 porsi atau lebih"
-        ],
-        max_length=90
+        "binary_vegetable",
+        categories=[VEGETABLE_NO, VEGETABLE_YES],
+        max_length=90,
+        note=(
+            "Data AKTUAL: 'Tidak mengonsumsi sayur' = Tidak; semua pilihan porsi positif = Ya. "
+            "Jawaban kosong tetap missing. Kontrak kategori asli dipertahankan untuk data sintetis."
+        )
     ),
 
     field(
         "caffeine",
-        "category",
-        categories=[
-            "Tidak mengonsumsi",
-            "1 gelas",
-            "2 gelas",
-            "3 gelas atau lebih"
-        ],
-        max_length=90
+        "binary_caffeine",
+        categories=[CAFFEINE_NO, CAFFEINE_YES],
+        max_length=90,
+        note=(
+            "Data AKTUAL: 'Tidak mengonsumsi' = Tidak; semua pilihan jumlah gelas positif = Ya. "
+            "Variabel ini mengikuti jawaban kuesioner dan tidak mengukur kadar kafein. "
+            "Jawaban kosong tetap missing. Kontrak asli dipertahankan untuk data sintetis."
+        )
     ),
 
     field(
         "smoked",
-        "category",
-        categories=[
-            "Ya",
-            "Tidak",
-            "Tidak berlaku karena saya tidak merokok"
-        ],
-        max_length=110
+        "binary_smoked",
+        categories=[SMOKED_NO, SMOKED_YES],
+        max_length=110,
+        note=(
+            "Data AKTUAL: 'Ya' = Ya; 'Tidak' dan 'Tidak berlaku karena saya tidak merokok' = Tidak. "
+            "Jawaban kosong tetap missing. Kontrak tiga label asli dipertahankan untuk data sintetis."
+        )
     ),
 
     field(
@@ -569,28 +577,44 @@ def parse_sleep_explicit(s):
 # ============================================================
 
 def parse_fruit_binary(value):
-    """Kelompokkan jawaban buah menjadi dua kategori:
-    Makan buah / Tidak makan buah.
+    """
+    Mengelompokkan konsumsi buah menjadi Ya/Tidak.
 
-    Kosong, 0, '-' dan jawaban negatif -> Tidak makan buah.
+    Ya:
+        - 1 porsi, 2 porsi, 3 porsi atau lebih
+        - Makan Buah
+        - Ya
 
-    Angka/kata bilangan > 0
-    (termasuk salah ketik seperti '1 prsi') -> Makan buah.
+    Tidak:
+        - Tidak mengonsumsi buah
+        - 0 porsi
+        - Tidak Makan Buah (label lama)
+        - Tidak
 
-    Jawaban yang bertentangan atau tidak dikenali tidak ditebak:
-    (None, 'invalid_category') agar masuk review.
+    Missing:
+        - Jawaban kosong
+        - Tanda strip (-, –, —, _)
+
+    Jawaban yang tidak dikenali tidak ditebak.
     """
 
     s = text(value)
 
+    # Kosong tetap missing
     if s is None:
-        return FRUIT_NO, None
+        return None, None
 
     n = re.sub(r"\s+", " ", s.casefold()).strip(" .")
 
+    # Tanda kosong tetap missing
     if re.fullmatch(r"[-\u2013\u2014_]+", n):
-        return FRUIT_NO, None
+        return None, None
 
+    # Jawaban positif secara eksplisit
+    if re.fullmatch(r"(sudah )?makan( buah)?|ya", n):
+        return FRUIT_YES, None
+
+    # Deteksi jawaban negatif
     negative = bool(
         re.search(
             r"\b(tidak|tdk|tak|ga|gak|nggak|belum|nol)\b",
@@ -598,10 +622,7 @@ def parse_fruit_binary(value):
         )
     )
 
-    # Jawaban formulir revisi: "Makan Buah" (tanpa angka) = Makan Buah.
-    if not negative and re.fullmatch(r"(sudah )?makan( buah)?|ya", n):
-        return FRUIT_YES, None
-
+    # Deteksi angka
     number = re.search(r"-?\d+(?:[.,]\d+)?", n)
 
     positive = (
@@ -620,6 +641,7 @@ def parse_fruit_binary(value):
         and float(number.group().replace(",", ".")) == 0
     )
 
+    # Jawaban bertentangan tidak boleh ditebak
     if negative and positive:
         return None, "invalid_category"
 
@@ -629,30 +651,65 @@ def parse_fruit_binary(value):
     if positive:
         return FRUIT_YES, None
 
+    # Jawaban tidak dikenal perlu diperiksa
+    return None, "invalid_category"
+
+
+def _category_key(value):
+    """Normalisasi ringan untuk pencocokan label kategori; bukan inferensi bebas."""
+    s = text(value)
+    return re.sub(r"\s+", " ", s).casefold().strip(" .") if s is not None else None
+
+
+def _parse_mapped_binary(value, no_values, yes_values):
+    """Petakan label yang dikenal ke Tidak/Ya; nilai kosong tetap None."""
+    key = _category_key(value)
+    if key is None:
+        return None, None
+    if key in no_values:
+        return "Tidak", None
+    if key in yes_values:
+        return "Ya", None
     return None, "invalid_category"
 
 
 def parse_salty_binary(value):
-    """Kelompokkan jawaban soal 21 (asin/olahan) menjadi dua kategori.
+    """Soal 21: frekuensi makanan asin ATAU olahan disederhanakan menjadi Ya/Tidak."""
+    return _parse_mapped_binary(
+        value,
+        no_values={"tidak sama sekali", "tidak", "tidak makan"},
+        yes_values={"1 kali", "2 kali", "3 kali atau lebih", "ya", "makan"},
+    )
 
-    Soal 21 adalah pilihan ganda tertutup (radio button), bukan teks bebas seperti buah, jadi
-    jawaban aktual seharusnya persis salah satu dari empat label SALTY_SYNTHETIC. 'Tidak sama
-    sekali' -> Tidak mengonsumsi asin/olahan; '1/2/3 kali atau lebih' -> Mengonsumsi asin/olahan.
-    Jawaban di luar keempat pilihan itu tidak ditebak: (None, 'invalid_category') agar masuk
-    review, bukan dipaksa masuk salah satu kelompok.
-    """
-    s = text(value)
-    if s is None:
-        return None, None
-    key = re.sub(r"\s+", " ", s).casefold().strip(" .")
-    # Jawaban formulir revisi (biner) diterima langsung.
-    if key in ("makan", "tidak makan"):
-        return (SALTY_YES if key == "makan" else SALTY_NO), None
-    canonical = {v.casefold(): v for v in SALTY_SYNTHETIC}.get(key)
-    if canonical is None:
-        return None, "invalid_category"
-    return (SALTY_NO, None) if canonical == SALTY_SYNTHETIC[0] else (SALTY_YES, None)
 
+def parse_vegetable_binary(value):
+    """Soal sayuran: tidak mengonsumsi = Tidak; semua porsi positif = Ya."""
+    return _parse_mapped_binary(
+        value,
+        no_values={"tidak mengonsumsi sayur", "tidak mengonsumsi sayuran", "tidak"},
+        yes_values={"1 porsi", "2 porsi", "3 porsi atau lebih", "ya"},
+    )
+
+
+def parse_caffeine_binary(value):
+    """Soal minuman berkafein: tidak mengonsumsi = Tidak; gelas positif = Ya."""
+    return _parse_mapped_binary(
+        value,
+        no_values={"tidak mengonsumsi", "tidak"},
+        yes_values={"1 gelas", "2 gelas", "3 gelas atau lebih", "ya"},
+    )
+
+
+def parse_smoked_binary(value):
+    """Soal merokok: status tidak berlaku karena bukan perokok dipetakan ke Tidak."""
+    return _parse_mapped_binary(
+        value,
+        no_values={
+            "tidak",
+            "tidak berlaku karena saya tidak merokok",
+        },
+        yes_values={"ya"},
+    )
 
 def _binary_category_contract(kind):
     """(synthetic_labels, no_label, yes_label, parser) for a binary-coded daily field."""
@@ -660,6 +717,12 @@ def _binary_category_contract(kind):
         return FRUIT_SYNTHETIC, FRUIT_NO, FRUIT_YES, parse_fruit_binary
     if kind == "binary_salty":
         return SALTY_SYNTHETIC, SALTY_NO, SALTY_YES, parse_salty_binary
+    if kind == "binary_vegetable":
+        return VEGETABLE_SYNTHETIC, VEGETABLE_NO, VEGETABLE_YES, parse_vegetable_binary
+    if kind == "binary_caffeine":
+        return CAFFEINE_SYNTHETIC, CAFFEINE_NO, CAFFEINE_YES, parse_caffeine_binary
+    if kind == "binary_smoked":
+        return SMOKED_SYNTHETIC, SMOKED_NO, SMOKED_YES, parse_smoked_binary
     return None
 
 
@@ -667,8 +730,8 @@ def parse_value(value, spec, synthetic):
     """Return (clean_value, issue_code). No raw free-text values enter issue reports.
 
     `synthetic` has no default on purpose: a caller that forgets to pass it would otherwise risk
-    a field like `fruit`/`salty_food` silently being parsed with the wrong contract (synthetic's
-    original multi-category labels instead of the actual-data binary grouping, or vice versa).
+    silently applying the wrong contract. Binary fields keep the original multi-category labels
+    for synthetic fixtures and use agreed Ya/Tidak mappings for actual data.
     Omitting it is now a TypeError at the call site instead of a silent mis-parse.
     """
     kind = spec["kind"]
@@ -836,6 +899,32 @@ def parse_value(value, spec, synthetic):
         )
 
     # --------------------------------------------------------
+    # SITTING DURATION CATEGORY
+    # --------------------------------------------------------
+
+    if kind == "sitting":
+        normalized = re.sub(r"\s+", " ", s).casefold()
+        if synthetic:
+            canonical = {
+                value.casefold(): value
+                for value in SITTING_SYNTHETIC
+            }.get(normalized)
+            return (canonical, None) if canonical is not None else (None, "invalid_category")
+
+        actual_aliases = {
+            "kurang dari 4 jam": "<4 jam",
+            "<4 jam": "<4 jam",
+            "4–7 jam": "4–7 jam",
+            "4-7 jam": "4–7 jam",
+            "8–10 jam": "8–10 jam",
+            "8-10 jam": "8–10 jam",
+            "lebih dari 10 jam": ">10 jam",
+            ">10 jam": ">10 jam",
+        }
+        canonical = actual_aliases.get(normalized)
+        return (canonical, None) if canonical is not None else (None, "invalid_category")
+
+    # --------------------------------------------------------
     # STRESS
     # --------------------------------------------------------
 
@@ -870,6 +959,17 @@ def parse_value(value, spec, synthetic):
     if kind in ("category", "open_category"):
 
         normalized = re.sub(r"\s+", " ", s)
+
+        # Nilai "z" pada konteks sebelum pengukuran pagi adalah salah input,
+        # bukan kategori jawaban. Untuk data aktual, ubah menjadi missing dan
+        # catat sebagai issue agar baris responden tetap dipertahankan tanpa
+        # menebak jawaban penggantinya. CSV mentah tidak diubah.
+        if (
+            not synthetic
+            and spec["technical"] == "morning_context"
+            and normalized.casefold() == "z"
+        ):
+            return None, "accidental_placeholder_removed"
 
         # Confirmed spacing-only variant in the current real Form Awal export.
         if not synthetic and spec["technical"] == "gender":
