@@ -10,8 +10,8 @@ FRUIT = next(f for f in DAILY_FIELDS if f["technical"] == "fruit")
 
 
 def test_label_sesuai_keputusan_tim():
-    assert (SALTY_YES, SALTY_NO) == ("Makan", "Tidak Makan")
-    assert (FRUIT_YES, FRUIT_NO) == ("Makan Buah", "Tidak Makan Buah")
+    assert (SALTY_YES, SALTY_NO) == ("Ya", "Tidak")
+    assert (FRUIT_YES, FRUIT_NO) == ("Ya", "Tidak")
 
 
 @pytest.mark.parametrize("raw,expected", [
