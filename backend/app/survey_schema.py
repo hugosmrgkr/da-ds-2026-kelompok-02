@@ -31,6 +31,11 @@ SMOKED_NO = "Tidak"
 SMOKED_YES = "Ya"
 SMOKED_SYNTHETIC = ["Ya", "Tidak", "Tidak berlaku karena saya tidak merokok"]
 
+MEDICATION_NO = "Tidak"
+MEDICATION_YES = "Ya"
+MEDICATION_NOT_USER = "Saya tidak menggunakan obat tekanan darah"
+MEDICATION_SYNTHETIC = ["Ya", "Tidak", MEDICATION_NOT_USER]
+
 SITTING_SYNTHETIC = ["Kurang dari 4 jam", "4–7 jam", "8–10 jam", "Lebih dari 10 jam"]
 SITTING_ACTUAL = ["<4 jam", "4–7 jam", "8–10 jam", ">10 jam"]
 
@@ -308,13 +313,14 @@ DAILY_FIELDS.extend([
 
     field(
         "medication",
-        "category",
-        categories=[
-            "Ya",
-            "Tidak",
-            "Saya tidak menggunakan obat tekanan darah"
-        ],
-        max_length=180
+        "binary_medication",
+        categories=[MEDICATION_NO, MEDICATION_YES],
+        max_length=180,
+        note=(
+            "Data AKTUAL: kepatuhan minum obat hari ini disederhanakan menjadi Ya/Tidak. "
+            "'Ya' = Ya; 'Tidak' dan 'Saya tidak menggunakan obat tekanan darah' = Tidak. "
+            "Jawaban kosong tetap missing. Kontrak tiga label asli dipertahankan untuk data sintetis."
+        )
     ),
 
     field(
@@ -711,6 +717,20 @@ def parse_smoked_binary(value):
         yes_values={"ya"},
     )
 
+def parse_medication_binary(value):
+    """Soal 26: kepatuhan minum obat disederhanakan menjadi Ya/Tidak.
+
+    'Saya tidak menggunakan obat tekanan darah' dipetakan ke Tidak (mengikuti pola
+    smoked). Ubah no_values di sini bila tim memutuskan lain
+    (mis. None agar non-pengguna tidak ikut dihitung sebagai tidak patuh).
+    """
+    return _parse_mapped_binary(
+        value,
+        no_values={"tidak", _category_key(MEDICATION_NOT_USER)},
+        yes_values={"ya"},
+    )
+
+
 def _binary_category_contract(kind):
     """(synthetic_labels, no_label, yes_label, parser) for a binary-coded daily field."""
     if kind == "binary_fruit":
@@ -723,6 +743,8 @@ def _binary_category_contract(kind):
         return CAFFEINE_SYNTHETIC, CAFFEINE_NO, CAFFEINE_YES, parse_caffeine_binary
     if kind == "binary_smoked":
         return SMOKED_SYNTHETIC, SMOKED_NO, SMOKED_YES, parse_smoked_binary
+    if kind == "binary_medication":
+        return MEDICATION_SYNTHETIC, MEDICATION_NO, MEDICATION_YES, parse_medication_binary
     return None
 
 
