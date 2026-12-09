@@ -11,7 +11,7 @@ from datetime import datetime, date
 FRUIT_NO = "Tidak"
 FRUIT_YES = "Ya"
 
-# Kontrak CSV sintetis lama tetap utuh agar fingerprint/artefak model sintetis tidak berubah.
+# Kontrak label sintetis lama dipertahankan untuk variabel selain status merokok.
 FRUIT_SYNTHETIC = ["Tidak mengonsumsi buah", "1 porsi", "2 porsi", "3 porsi atau lebih"]
 
 # Label hasil preprocessing data aktual. Semua variabel konsumsi biner memakai Ya/Tidak.
@@ -29,10 +29,11 @@ CAFFEINE_SYNTHETIC = ["Tidak mengonsumsi", "1 gelas", "2 gelas", "3 gelas atau l
 
 SMOKED_NO = "Tidak"
 SMOKED_YES = "Ya"
-SMOKED_SYNTHETIC = ["Ya", "Tidak", "Tidak berlaku karena saya tidak merokok"]
+# Label sumber lama tetap diterima, tetapi hasil preprocessing hanya Ya/Tidak.
+SMOKED_SYNTHETIC = [SMOKED_YES, SMOKED_NO, "Tidak berlaku karena saya tidak merokok"]
 
-# Pemetaan jawaban aktual; kontrak label sintetis tetap terpisah.
-_SMOKED_ACTUAL_MAP = {
+# Pemetaan status merokok untuk data aktual dan sintetis.
+_SMOKED_BINARY_MAP = {
     "ya": SMOKED_YES,
     "tidak": SMOKED_NO,
     "tidak berlaku karena saya tidak merokok": SMOKED_NO,
@@ -305,8 +306,9 @@ DAILY_FIELDS.extend([
         categories=[SMOKED_NO, SMOKED_YES],
         max_length=110,
         note=(
-            "Data AKTUAL: 'Ya' = Ya; 'Tidak' dan 'Tidak berlaku karena saya tidak merokok' = Tidak. "
-            "Jawaban kosong tetap missing. Kontrak tiga label asli dipertahankan untuk data sintetis."
+            "Data aktual dan sintetis: 'Ya' = Ya; 'Tidak' dan "
+            "'Tidak berlaku karena saya tidak merokok' = Tidak. "
+            "Jawaban kosong tetap missing; hasil valid hanya Ya/Tidak."
         )
     ),
 
@@ -714,12 +716,12 @@ def parse_caffeine_binary(value):
 
 
 def parse_smoked_binary(value):
-    """Normalisasi status merokok aktual tanpa mengubah nilai yang kosong."""
+    """Normalisasi status merokok aktual dan sintetis; nilai kosong tetap missing."""
     key = _category_key(value)
     if key is None:
         return None, None
 
-    status = _SMOKED_ACTUAL_MAP.get(key)
+    status = _SMOKED_BINARY_MAP.get(key)
     if status is None:
         return None, "invalid_category"
 
@@ -762,7 +764,8 @@ def parse_value(value, spec, synthetic):
 
     `synthetic` has no default on purpose: a caller that forgets to pass it would otherwise risk
     silently applying the wrong contract. Binary fields keep the original multi-category labels
-    for synthetic fixtures and use agreed Ya/Tidak mappings for actual data.
+    for synthetic fixtures except smoking, which uses Ya/Tidak in both modes. Actual data
+    uses the agreed Ya/Tidak mappings.
     Omitting it is now a TypeError at the call site instead of a silent mis-parse.
     """
     kind = spec["kind"]
@@ -772,7 +775,8 @@ def parse_value(value, spec, synthetic):
         s = text(value)
         if spec["max_length"] and s is not None and len(s) > spec["max_length"]:
             return None, "text_too_long"
-        if synthetic:  # fixture sintetis: label asli, tanpa pengelompokan
+        # Status merokok selalu dinormalisasi, termasuk untuk fixture sintetis.
+        if synthetic and kind != "binary_smoked":  # variabel lain: label asli
             canonical = {v.casefold(): v for v in synthetic_labels}.get(re.sub(r"\s+", " ", s or "").casefold())
             return (canonical, None) if canonical else (None, None if s is None else "invalid_category")
         return parser(value)

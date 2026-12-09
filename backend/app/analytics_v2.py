@@ -5,6 +5,7 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from . import security
 from .models import Participant, CalendarDate, SessionType, BPSession, DailyBehavior, SourceState
+from .survey_schema import parse_smoked_binary
 
 AGE_GROUPS = ['<15', '15\u201329', '30\u201344', '45\u201359', '60+', 'Tidak diketahui']
 EXPORT_FIELDS = {
@@ -157,7 +158,14 @@ def analytics(db:Session,query=None):
         boxes=records(valid[['session','sbp_mean','dbp_mean','age','respondent_id']].assign(age_group=valid.age.map(age_band)))
         scatter=records(day_data[['respondent_id','date','sleep_hours','stress','activity_minutes','heavy_minutes','sbp_mean','dbp_mean','age','gender','salty_food','fruit','vegetable','caffeine','smoked','smoke_count','medication','sitting','occupation']].assign(age_group=day_data.age.map(age_band)))
         for key in categories:
-            groups=day_data.dropna(subset=[key,'sbp_mean']).groupby(key,as_index=False).agg(sbp=('sbp_mean','mean'),n=('sbp_mean','size'),respondents=('respondent_id','nunique'))
+            category_data = day_data
+            if key == 'smoked':
+                # Normalize legacy synthetic labels before aggregation, without
+                # changing stored answers or the daily/export data contract.
+                category_data = day_data.assign(
+                    smoked=day_data['smoked'].map(lambda value: parse_smoked_binary(value)[0])
+                )
+            groups=category_data.dropna(subset=[key,'sbp_mean']).groupby(key,as_index=False).agg(sbp=('sbp_mean','mean'),n=('sbp_mean','size'),respondents=('respondent_id','nunique'))
             categories[key]=records(groups.rename(columns={key:'category'}).round({'sbp':1}))
         small=records(valid.assign(age_group=valid.age.map(age_band)).groupby(['date','age_group'],as_index=False).agg(sbp=('sbp_mean','mean'),n=('sbp_mean','size')))
         session_stats=records(valid.groupby('session',as_index=False).agg(sbp=('sbp_mean','mean'),dbp=('dbp_mean','mean'),n=('sbp_mean','size')))
