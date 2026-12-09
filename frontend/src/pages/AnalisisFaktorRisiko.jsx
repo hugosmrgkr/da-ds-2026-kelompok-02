@@ -111,7 +111,19 @@ export default function FaktorRisiko({ data, onFilter }) {
 
   const k = data.kpis || {};
   const q = data.filtered_quality || {};
-  const d = data.scatter || [];
+
+  // Konversi durasi tidur dari jam desimal ke menit untuk visualisasi.
+  // Nilai sleep_hours asli dan data kosong tetap dipertahankan.
+  const d = (data.scatter || []).map((row) => ({
+    ...row,
+    sleep_minutes:
+      Number.isFinite(row.sleep_hours) &&
+      row.sleep_hours >= 0 &&
+      row.sleep_hours <= 18
+        ? Math.round(row.sleep_hours * 60)
+        : null,
+  }));
+
   const c = data.categories || {};
 
   // Mengambil pasangan data numerik yang valid
@@ -197,13 +209,13 @@ export default function FaktorRisiko({ data, onFilter }) {
 
         <ChartCard
           title="Durasi tidur dan SBP harian"
-          sample={dailySample(numeric('sleep_hours'))}
-          description="Durasi tidur dinyatakan dalam jam. Setiap titik mewakili pasangan ID-tanggal. Pola titik menunjukkan asosiasi, bukan pengaruh kausal."
+          sample={dailySample(numeric('sleep_minutes'))}
+          description="Durasi tidur dinyatakan dalam menit, dibulatkan ke menit terdekat. Setiap titik mewakili pasangan ID-tanggal. Data kosong tetap missing. Pola titik menunjukkan asosiasi, bukan pengaruh kausal."
         >
           <NumericScatter
             rows={d}
-            xkey="sleep_hours"
-            xlabel="Tidur (jam)"
+            xkey="sleep_minutes"
+            xlabel="Tidur (menit)"
             onSelect={onFilter}
           />
         </ChartCard>
@@ -324,7 +336,7 @@ export default function FaktorRisiko({ data, onFilter }) {
           rows={(data.correlations || []).map((row) => ({
             ...row,
             field: ({
-              sleep_hours: 'Durasi tidur (jam)',
+              sleep_hours: 'Durasi tidur',
               stress: 'Tingkat stres',
               activity_minutes: 'Aktivitas (menit)',
               smoke_count: 'Jumlah merokok',
@@ -344,6 +356,8 @@ export default function FaktorRisiko({ data, onFilter }) {
           merangkum hubungan linear pada data yang tersedia.
           Nilai tidak dihitung jika pasangan data kurang dari tiga
           atau salah satu variabel tidak memiliki variasi.
+          Korelasi durasi tidur tetap menggunakan nilai asli dari API
+          sebelum pembulatan menit pada grafik.
           Korelasi bukan uji sebab-akibat dan tidak otomatis
           menunjukkan hubungan yang signifikan secara statistik.
         </Explainer>
