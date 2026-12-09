@@ -866,12 +866,13 @@ def parse_value(value, spec, synthetic):
     # --------------------------------------------------------
 
     if kind == "time":
+        out_fmt = "%H:%M:%S" if synthetic else "%H:%M"
 
         for fmt in ("%H:%M", "%H:%M:%S"):
 
             try:
                 return (
-                    datetime.strptime(s, fmt).strftime("%H:%M:%S"),
+                    datetime.strptime(s, fmt).strftime(out_fmt),
                     None
                 )
 
