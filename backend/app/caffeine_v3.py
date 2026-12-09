@@ -6,6 +6,8 @@ from .survey_schema_v3 import add_issue
 # Patokan yang tertulis pada pertanyaan 24; bukan kadar kafein (mg).
 COFFEE_SERVING_ML = 200
 TEA_SERVING_ML = 200
+# Patokan estimasi tim: 1 saset seduhan energi = 200 ml.
+ENERGY_SERVING_ML = 200
 SERVING_FIELDS = ("coffee_servings", "tea_servings", "energy_servings")
 # Pertanyaan 25 memakai daftar jenis dan total volume, dipisahkan koma.
 _PACKAGED = re.compile(
@@ -49,8 +51,11 @@ def parse_packaged_ml(value):
     return sum(volumes), None
 
 
-def caffeine_total_ml(number, raw, energy_serving_ml=None):
-    """Return (total_ml atau None, issue list); volume energi harus keputusan eksplisit."""
+def caffeine_total_ml(number, raw, energy_serving_ml=ENERGY_SERVING_ML):
+    """Return (estimasi total ml atau None, issues); energi default 200 ml/saset.
+
+    None eksplisit hanya untuk reproduksi batch historis tanpa patokan energi.
+    """
     if energy_serving_ml is not None and (type(energy_serving_ml) is not int or energy_serving_ml <= 0):
         raise ValueError("energy_serving_ml harus integer positif atau None")
     counts, issues = {}, []
