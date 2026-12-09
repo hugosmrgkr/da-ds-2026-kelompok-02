@@ -31,6 +31,13 @@ SMOKED_NO = "Tidak"
 SMOKED_YES = "Ya"
 SMOKED_SYNTHETIC = ["Ya", "Tidak", "Tidak berlaku karena saya tidak merokok"]
 
+# Pemetaan jawaban aktual; kontrak label sintetis tetap terpisah.
+_SMOKED_ACTUAL_MAP = {
+    "ya": SMOKED_YES,
+    "tidak": SMOKED_NO,
+    "tidak berlaku karena saya tidak merokok": SMOKED_NO,
+}
+
 MEDICATION_NO = "Tidak"
 MEDICATION_YES = "Ya"
 MEDICATION_NOT_USER = "Saya tidak menggunakan obat tekanan darah"
@@ -707,15 +714,17 @@ def parse_caffeine_binary(value):
 
 
 def parse_smoked_binary(value):
-    """Soal merokok: status tidak berlaku karena bukan perokok dipetakan ke Tidak."""
-    return _parse_mapped_binary(
-        value,
-        no_values={
-            "tidak",
-            "tidak berlaku karena saya tidak merokok",
-        },
-        yes_values={"ya"},
-    )
+    """Normalisasi status merokok aktual tanpa mengubah nilai yang kosong."""
+    key = _category_key(value)
+    if key is None:
+        return None, None
+
+    status = _SMOKED_ACTUAL_MAP.get(key)
+    if status is None:
+        return None, "invalid_category"
+
+    return status, None
+
 
 def parse_medication_binary(value):
     """Soal 26: kepatuhan minum obat disederhanakan menjadi Ya/Tidak.
