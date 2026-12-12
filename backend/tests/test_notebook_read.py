@@ -3,11 +3,12 @@
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import delete, select, text, update
+from sqlalchemy import delete, insert, select, text, update
+from sqlalchemy.exc import IntegrityError
 
 from backend.app.analytics_v2 import notebook_eda
 from backend.app.db import Base
-from backend.app.models import BPSession, SourceState, notebook_days
+from backend.app.models import BPSession, DailyBehavior, Participant, SourceState, notebook_days, notebook_profiles
 from backend.app.notebook_read import DAILY_COLUMNS, QUALITY_FLAGS, read_notebook_snapshot
 from backend.tests.test_notebook_etl import batch_folder, isolated_db
 from etl.notebook_dataset import read_batch
@@ -70,10 +71,12 @@ def test_synthetic_does_not_require_or_expose_actual_provenance(isolated_db):
         assert result.daily.empty and result.reason_code == "SOURCE_NOT_ACTUAL"
 
 
-@pytest.mark.parametrize("change", ["missing_day", "missing_session", "wrong_hash", "invalid_flag"])
+@pytest.mark.parametrize("change", ["missing_profile", "missing_day", "missing_session", "wrong_hash", "invalid_flag"])
 def test_inconsistent_snapshot_returns_no_frames(loaded_notebook, change):
     with loaded_notebook.begin():
-        if change == "missing_day":
+        if change == "missing_profile":
+            loaded_notebook.execute(delete(notebook_profiles))
+        elif change == "missing_day":
             loaded_notebook.execute(delete(notebook_days))
         elif change == "missing_session":
             row_id = loaded_notebook.scalar(select(BPSession.id).limit(1))
@@ -86,3 +89,23 @@ def test_inconsistent_snapshot_returns_no_frames(loaded_notebook, change):
         result = read_notebook_snapshot(loaded_notebook)
         assert not result.available and result.reason_code in {"BATCH_MISMATCH", "INVALID_SNAPSHOT"}
         assert result.profiles.empty and result.daily.empty and result.sessions.empty
+
+
+@pytest.mark.parametrize(
+    ("table", "keys"),
+    [
+        (Participant.__table__, ("respondent_id",)),
+        (DailyBehavior.__table__, ("participant_id", "date_id")),
+        (BPSession.__table__, ("participant_id", "date_id", "session_id")),
+    ],
+)
+def test_warehouse_rejects_duplicate_natural_keys(loaded_notebook, table, keys):
+    with loaded_notebook.begin():
+        source = loaded_notebook.execute(select(table)).mappings().first()
+        duplicate = {name: source[name] for name in keys}
+        with pytest.raises(IntegrityError) as error, loaded_notebook.begin_nested():
+            loaded_notebook.execute(insert(table).values(duplicate))
+        assert error.value.orig.sqlstate == "23505"
+        snapshot = read_notebook_snapshot(loaded_notebook)
+        assert snapshot.available
+        assert (len(snapshot.profiles), len(snapshot.daily), len(snapshot.sessions)) == (1, 1, 2)
