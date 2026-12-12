@@ -1,5 +1,9 @@
 # Data dictionary lengkap — CP2
 
+Untuk batch aktual CP4, lihat
+[kontrak data dan analitik notebook](CP4_DATA_ANALYTICS.md). Definisi CP2 di
+bawah tetap menjadi referensi jalur sintetis dan kompatibilitas historis.
+
 **SIMULASI.** Kontrak fixture terdiri dari 24 kolom Form Awal dan 28 kolom Form Harian. Header harus cocok setelah normalisasi BOM/spasi/kapital, dengan urutan yang sama. Penambahan atau pemindahan kolom memerlukan pembaruan kontrak; tidak dipetakan secara tebakan.
 
 Relasi: satu `respondent_id` pada profil → banyak ID-tanggal pada harian → dua sesi Pagi/Malam. Setiap sesi menyimpan dua pembacaan sistolik dan diastolik. Usia/BMI berasal dari profil; perilaku dan stres berasal dari hari pengamatan.
