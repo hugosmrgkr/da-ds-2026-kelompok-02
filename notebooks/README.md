@@ -1,6 +1,32 @@
-# Notebook Data Science — menunggu dataset penelitian
+# Notebook penelitian Toba Health Insight
 
-Tambahkan notebook EDA, preprocessing, baseline, perbandingan >= 3 algoritma, tuning, evaluasi ROC-AUC/F1/recall, error analysis, serta model card. Jangan melatih pada data sintetis demo untuk melaporkan hasil penelitian.
+Tiga notebook final adalah acuan penelitian. Salinan di folder ini digunakan
+untuk peninjauan kode. Jalankan notebook penelitian lokal dengan urutan ini:
+
+1. `data_preprocessing_toba_health_insight_final.ipynb` membaca
+   `catatan_harian.csv` dan `form_awal.csv`. Notebook menghasilkan
+   `hasil_preprocessing_final.csv`, `laporan_kualitas_per_baris.csv`, dan
+   `status_data_preparation.json`.
+2. `data_eda_toba_health_insight_final.ipynb` membaca dataset final dan
+   berkas pendukung dari batch yang sama untuk analisis eksploratif.
+3. `data_modeling_toba_health_insight_final.ipynb` membaca batch yang
+   sama untuk seleksi dan evaluasi model serta menyimpan artefak di
+   `hasil_modeling_h7/`.
+
+Notebook memakai `Path.cwd()`. Buka salinan privat dari
+`data/private/notebook_work/` di VS Code atau Jupyter, pilih kernel Python
+yang sesuai, dan pastikan direktori kerja kernel adalah
+`data/private/notebook_work/` sebelum menjalankan cell. Jika batch sudah
+tersedia, gunakan dry-run ETL untuk memeriksanya. Menjalankan ulang notebook
+preprocessing dapat membuat batch dan output baru.
+
+Simpan data, grafik per individu, prediksi, laporan kualitas, dan model
+Joblib dalam folder privat tersebut. Berkas final di folder publik
+`notebooks/` harus tetap identik dengan salinan privat yang bebas output.
+Lihat [panduan ETL](../README.md#data-penelitian-dan-etl-aktual) untuk
+memuat batch yang sudah selesai.
+
+## Notebook dan laporan historis
 
 **Minggu 10:** `05_tuning_model_minggu10.ipynb` menjalankan grid terbatas Random Forest
 dan HistGradientBoosting, dengan LR/naif pembanding. Hasil sintetis ditulis terpisah
