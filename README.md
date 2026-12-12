@@ -1,5 +1,110 @@
 # Toba Health Insight - Dashboard v1 CP3
 
+## Data penelitian dan ETL aktual
+
+Preprocessing penelitian dijalankan melalui notebook Jupyter final. EDA dan
+Modeling membaca hasil preprocessing dari batch yang sama. Panduan urutan,
+kernel, dan direktori kerja ada di [notebooks/README.md](notebooks/README.md).
+Simpan CSV, output dengan data individu, model, dan kredensial di
+`data/private/`. Notebook final di `notebooks/` digunakan untuk peninjauan kode.
+
+ETL aktual membaca empat berkas dari `data/private/notebook_work/`:
+`hasil_preprocessing_final.csv`, `form_awal.csv`, `laporan_kualitas_per_baris.csv`,
+dan `status_data_preparation.json`. Jalankan dari root repository.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt
+.\.venv\Scripts\python.exe -m etl.import_data
+# Alternatif Windows
+.\scripts\load_actual_data.ps1
+```
+
+Dry-run memeriksa skema, tipe, SHA-256, identitas batch, dan hubungan
+`source_row` tanpa koneksi database. Untuk rekonsiliasi, atur `DATABASE_URL`
+ke PostgreSQL yang akan diperiksa dan jalankan:
+
+```powershell
+.\.venv\Scripts\python.exe -m etl.import_data --reconcile
+```
+
+Rekonsiliasi menghitung catatan yang cocok pada kolom bersama, nilai yang
+bertentangan, catatan baru, dan catatan yang hanya ada di warehouse. Detail
+yang hanya ada pada batch final, seperti timestamp pengiriman, menit aktivitas
+per intensitas, mL kafein, dan flag kualitas, disimpan di tabel provenance.
+Nilai tidur dalam menit disimpan apa adanya. Kolom jam tidur diproyeksikan
+untuk kompatibilitas dashboard lama.
+
+Untuk pengujian penulisan, jalankan PostgreSQL terisolasi yang terpisah dari
+stack aktif. Arahkan `DATABASE_URL` ke target uji tersebut. Uji pemuatan hanya
+memerlukan fixture sintetis dengan skema notebook. Tes otomatis membuat skema
+uji sementara dalam transaksi dan memeriksa migrasi aditif, pemuatan ulang,
+penolakan konflik, dan rollback.
+
+```powershell
+# NOTEBOOK_ETL_TEST_DATABASE_URL memakai PostgreSQL lokal terisolasi bernama toba_cp2_test.
+.\.venv\Scripts\python.exe -m pytest backend/tests/test_notebook_etl.py -q
+.\.venv\Scripts\python.exe -m pytest backend/tests -q
+```
+
+### Pergantian dataset aktual
+
+`--write-notebook` tersedia untuk warehouse PostgreSQL kosong atau untuk
+memeriksa pemuatan ulang batch yang sama. Untuk mengganti warehouse aktual
+yang sudah terisi, gunakan tahapan berikut:
+
+1. Buat dump format custom dan uji pemulihannya. Perintah untuk stack lokal
+   mengambil tabel warehouse dari container sumber. Restore dilakukan ke
+   PostgreSQL baru tanpa jaringan atau port terbuka. Fingerprint semua
+   baris sumber dan hasil restore harus sama. Arsip dan bukti verifikasi
+   tersimpan di folder privat yang diabaikan Git.
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m scripts.backup_notebook_warehouse --source-container tension-dashboard-db-1 --database toba_health --user toba
+   ```
+
+2. Dengan `DATABASE_URL` diarahkan ke PostgreSQL terisolasi, jalankan
+   `python -m etl.import_data --stage-notebook`. Staging membuat snapshot
+   lengkap dan memvalidasinya dengan sumber notebook. Hasil rekonsiliasi
+   hanya menjelaskan perbedaan dengan batch lama. Jumlah dan nilai warehouse
+   aktif tetap sama selama staging.
+
+3. Setelah persetujuan aktivasi, siapkan staging pada target yang
+   disetujui. Jalankan `python -m etl.import_data --activate-notebook
+   --verified-backup PATH_BUKTI_RESTORE` dengan `DATABASE_URL` target itu.
+   Aktivasi menolak bukti backup jika warehouse berubah sejak backup.
+   PostgreSQL memindahkan tabel warehouse lama ke schema arsip dan
+   menempatkan tabel staging pada schema serta nama yang dibaca backend
+   existing, dalam satu transaksi. Tabel di luar warehouse dan fixture
+   sintetis tetap tersedia. Gunakan role pemilik tabel yang sama dan
+   tinjau perbedaan hak akses sebelum aktivasi. Aktivasi mengunci tabel
+   selama pergantian, sehingga pilih waktu pemeliharaan yang sesuai.
+
+4. Simpan `archive_schema` dan `active.sha256` dari hasil aktivasi.
+   Jika perlu rollback, jalankan `python -m etl.import_data
+   --rollback-notebook SCHEMA_ARSIP --expected-active-hash SHA256_AKTIF`.
+   PostgreSQL memverifikasi kedua fingerprint, mengembalikan arsip lama,
+   dan mengarsipkan batch yang sebelumnya aktif. Restore dari dump ke
+   PostgreSQL terpisah juga tersedia sebagai jalur pemulihan.
+
+Gunakan `python -m etl.import_data --warehouse-snapshot` untuk memeriksa
+fingerprint tanpa menulis. Skrip PowerShell `load_actual_data.ps1` hanya
+menyediakan validasi dan rekonsiliasi read-only. Simpan container restore
+tanpa jaringan dan lindungi arsip serta bukti restore sebagai data privat.
+
+Gunakan `.\scripts\start_main.ps1` untuk menyalakan PostgreSQL, API, dan
+dashboard di port `8080` sesuai konfigurasi stack utama. Backend membaca
+warehouse dan dashboard menampilkan analitik serta hasil model yang tersedia
+melalui layanan existing. Bagian CP3 di bawah mendokumentasikan jalur demo
+sintetis, termasuk cara menjalankan backend dan build frontend. Integrasi
+rumus EDA final, model Ridge H+7, kontrak API terkait, dan tampilan hasilnya
+adalah tahap lanjutan.
+
+Notebook EDA eksperimen, skrip imputasi per responden, dan skrip preprocessing
+Excel lama sudah dihapus dari file kerja. Penelitian aktual mengikuti notebook
+final dan ETL membaca hasilnya langsung. Tes kompatibilitas formulir lama
+tetap tersedia dengan fixture sintetis. Salinan historis yang sudah masuk Git
+masih perlu ditangani oleh pemilik repository sebelum push.
+
 ## Evaluasi dan analisis error Minggu 10
 
 [Laporan evaluasi](docs/WEEK10_EVALUATION_REPORT.md) menghitung ulang metrik dan

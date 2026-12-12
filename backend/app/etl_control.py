@@ -1,10 +1,11 @@
 
 """Explicit CLI-only promotion. The web application never calls this module."""
 
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 
 from .pipeline import load_warehouse, DataQualityError
 from .warehouse_audit import audit_warehouse
+from .models import notebook_batches
 
 
 def apply_validated(
@@ -119,6 +120,11 @@ def apply_validated(
         db.execute(
             text("SELECT pg_advisory_xact_lock(73421031)")
         )
+
+    if inspect(db.connection()).has_table(notebook_batches.name) and db.execute(
+        notebook_batches.select().limit(1)
+    ).first():
+        raise DataQualityError("Warehouse notebook tidak boleh diganti oleh ETL legacy.")
 
     # Periksa kondisi warehouse sebelum mengganti data.
     current = audit_warehouse(db)
