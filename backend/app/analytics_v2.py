@@ -211,3 +211,11 @@ def analytics(db:Session,query=None):
                     mean_sbp='Rata-rata SBP sesi valid, mmHg.',
                     quality='Snapshot laporan batch ETL seluruh sumber; bukan statistik filter.',
                     filtered_quality='Missing dan validitas dihitung ulang dari baris PostgreSQL pada filter.'))
+
+
+def notebook_eda(db: Session, query=None, *, include_respondents=False):
+    """Read the versioned EDA payload for authorized callers; legacy analytics is separate."""
+    from .notebook_analytics import analytics_notebook
+    from .notebook_read import read_notebook_snapshot
+
+    return analytics_notebook(read_notebook_snapshot(db), query, include_respondents=include_respondents)
