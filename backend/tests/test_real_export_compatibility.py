@@ -1,3 +1,5 @@
+"""Regression tests for legacy form headers and parsing, using invented records."""
+
 import pandas as pd
 
 from backend.app.pipeline import (
@@ -15,7 +17,7 @@ def _profile_row():
         name = spec["technical"]
         values.append({
             "submitted_at": "01/11/2026 10:00:00",
-            "respondent_id": "R001",
+            "respondent_id": "SIM900",
             "direct_identity": "PRIVATE NAME",
             "age": "25",
             "gender": "Laki- laki",
@@ -37,7 +39,7 @@ def _daily_row():
         name = spec["technical"]
         values.append({
             "submitted_at": "01/11/2026 21:00:00",
-            "respondent_id": "R001",
+            "respondent_id": "SIM900",
             "date": "01/11/2026",
             "morning_time": "07:00",
             "evening_time": "20:00",

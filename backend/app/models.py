@@ -1,6 +1,6 @@
 """Dimensional warehouse v2: new names avoid destructive changes to older installations."""
 from datetime import date
-from sqlalchemy import Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, Boolean
+from sqlalchemy import Column, Date, DateTime, Float, ForeignKey, Integer, JSON, MetaData, String, Table, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .db import Base
 
@@ -84,3 +84,33 @@ class SourceState(Base):
     source_kind: Mapped[str] = mapped_column(String(30), default='synthetic')
     row_count: Mapped[int] = mapped_column(Integer, default=0)
     quality_json: Mapped[str|None] = mapped_column(Text, nullable=True)
+
+
+# Explicit notebook import creates these tables in its transaction. The application's
+# regular schema initialization does not apply the notebook migration.
+notebook_metadata = MetaData()
+notebook_batches = Table(
+    "notebook_batch_v2", notebook_metadata,
+    Column("run_id", String(100), primary_key=True),
+    Column("manifest", JSON, nullable=False),
+    Column("previous_source_state", JSON),
+)
+notebook_profiles = Table(
+    "notebook_profile_v2", notebook_metadata,
+    Column("participant_id", ForeignKey(Participant.__table__.c.id), primary_key=True),
+    Column("run_id", ForeignKey(notebook_batches.c.run_id), nullable=False),
+    Column("submitted_at", DateTime, nullable=False),
+)
+notebook_days = Table(
+    "notebook_day_v2", notebook_metadata,
+    Column("day_id", ForeignKey(DailyBehavior.__table__.c.id), primary_key=True),
+    Column("run_id", ForeignKey(notebook_batches.c.run_id), nullable=False),
+    Column("source_row", Integer, nullable=False),
+    Column("submitted_at", DateTime, nullable=False),
+    Column("light_minutes", Integer),
+    Column("moderate_minutes", Integer),
+    Column("sleep_minutes", Integer),
+    Column("caffeine_total_ml", Float),
+    Column("quality", JSON, nullable=False),
+    UniqueConstraint("run_id", "source_row", name="uq_notebook_day_run_source_row"),
+)
