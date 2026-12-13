@@ -4,11 +4,13 @@ import {createRequire} from 'node:module';
 import {build} from 'esbuild';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
+import {cp4Meta,cp4EligibleMeta,cp4Analytics,cp4Prediction,cp4Evaluation,cp4Readiness} from './fixtures/cp4.mjs';
+import {fmt,colorFor} from '../src/lib/api.js';
 
 // Exercise the real React tree and API helper. Only the browser-only Plotly
 // renderer is substituted; the production build separately bundles real Plotly.
 const bundled=await build({
-  stdin:{contents:"export {default as App} from './src/App.jsx'; export {MiniTable} from './src/components/Common.jsx'; export {Tren} from './src/pages/Pages.jsx'; export {SessionPressureLines} from './src/components/Visuals.jsx'; export {default as PredictionCharts,historyForChart} from './src/components/prediction/PredictionCharts.jsx'; export * as PageExports from './src/pages/Pages.jsx'; import Dashboard from './src/pages/Dashboard.jsx'; import DataPartisipan from './src/pages/DataPartisipan.jsx'; import FaktorRisiko from './src/pages/AnalisisFaktorRisiko.jsx'; import Tren from './src/pages/TrenTekananDarah.jsx'; import Prediksi from './src/pages/PrediksiTekananDarah.jsx'; import Evaluasi from './src/pages/EvaluasiModel.jsx'; import Laporan from './src/pages/LaporanRingkasan.jsx'; import KelolaData from './src/pages/KelolaData.jsx'; export const ActivePages={Dashboard,DataPartisipan,FaktorRisiko,Tren,Prediksi,Evaluasi,Laporan,KelolaData};",resolveDir:process.cwd(),loader:'jsx'},
+  stdin:{contents:"export {default as App} from './src/App.jsx'; export {MiniTable} from './src/components/Common.jsx'; export {Tren} from './src/pages/Pages.jsx'; export {SessionPressureLines} from './src/components/Visuals.jsx'; export {default as PredictionCharts,historyForChart,H7PredictionCharts} from './src/components/prediction/PredictionCharts.jsx'; export * as PageExports from './src/pages/Pages.jsx'; import Dashboard from './src/pages/Dashboard.jsx'; import DataPartisipan from './src/pages/DataPartisipan.jsx'; import FaktorRisiko from './src/pages/AnalisisFaktorRisiko.jsx'; import Tren from './src/pages/TrenTekananDarah.jsx'; import Prediksi from './src/pages/PrediksiTekananDarah.jsx'; import Evaluasi from './src/pages/EvaluasiModel.jsx'; import Laporan from './src/pages/LaporanRingkasan.jsx'; import KelolaData from './src/pages/KelolaData.jsx'; export const ActivePages={Dashboard,DataPartisipan,FaktorRisiko,Tren,Prediksi,Evaluasi,Laporan,KelolaData};",resolveDir:process.cwd(),loader:'jsx'},
   bundle:true,write:false,metafile:true,platform:'node',format:'cjs',external:['react','react-dom','lucide-react'],
   plugins:[{name:'plotly-renderer-probe',setup(builder){
     builder.onResolve({filter:/^(react-plotly\.js\/factory|plotly\.js-dist-min)$/},args=>({path:args.path,namespace:'probe'}));
@@ -18,7 +20,7 @@ const bundled=await build({
 });
 const entry={exports:{}};
 new Function('require','module','exports',bundled.outputFiles[0].text)(createRequire(import.meta.url),entry,entry.exports);
-const {App,MiniTable,Tren,SessionPressureLines,PageExports,ActivePages,PredictionCharts,historyForChart}=entry.exports;
+const {App,MiniTable,Tren,SessionPressureLines,PageExports,ActivePages,PredictionCharts,historyForChart,H7PredictionCharts}=entry.exports;
 const meta={source_kind:'synthetic',source:'Fixture API',message:'DATA SINTETIS / SIMULASI',warehouse_empty:false,access_restricted:false,
   participants:23,daily_records:77,session_records:151,respondent_ids:['SIM009'],sessions:['Pagi','Malam'],age_groups:[],province:[],city:[],gender:[],occupation:[],min_date:'2026-01-01',max_date:'2026-01-30',etl_audit_version:'cp2-1'};
 const payload={empty:false,kpis:{respondents:23,daily_records:77,sessions:151,mean_sbp:123.4,mean_dbp:78.9},comparison:null,
@@ -37,7 +39,7 @@ const visible=node=>typeof node==='string'?node:(node.children||[]).map(visible)
 const button=label=>renderer.root.findAllByType('button').find(node=>visible(node)===label);
 const text=()=>JSON.stringify(renderer.toJSON());
 async function settle(){for(let n=0;n<3;n++)await act(async()=>{await new Promise(resolve=>setImmediate(resolve))});}
-async function mount({empty=false,failAnalytics=false,page='Dashboard',dataOverride=null,comparisonData=comparison,requireToken=false,readinessData={}}={}){
+async function mount({empty=false,failAnalytics=false,page='Dashboard',dataOverride=null,comparisonData=comparison,requireToken=false,readinessData={},metaData=meta,predictionData=prediction,evaluationData=cp4Evaluation}={}){
   requests=[];const store=new Map();comparisonOverride=comparisonData;
   global.window={sessionStorage:{getItem:key=>store.has(key)?store.get(key):null,setItem:(key,value)=>store.set(key,value),removeItem:key=>store.delete(key)},location:{hash:'#'+encodeURIComponent(page)},addEventListener(){},removeEventListener(){},scrollTo(){}};
   global.document={createElement:()=>({click(){},remove(){}}),body:{appendChild(){}}};
@@ -47,9 +49,9 @@ async function mount({empty=false,failAnalytics=false,page='Dashboard',dataOverr
     if(requireToken&&options.headers?.Authorization!=='Bearer tok-viewer')return {ok:false,status:401,json:async()=>({detail:'Autentikasi diperlukan.'})};
     const failure=failAnalytics&&url.startsWith('/api/analytics');
     return {ok:!failure,status:failure?503:200,blob:async()=>new Blob(['csv']),json:async()=>failure?{detail:'Warehouse tidak dapat dibaca'}:
-      url==='/api/meta'?{...meta,warehouse_empty:empty,participants:empty?0:23,message:empty?'Warehouse belum berisi data. Jalankan ETL manual.':meta.message}:
+      url==='/api/meta'?{...metaData,warehouse_empty:empty,participants:empty?0:metaData.participants,message:empty?'Warehouse belum berisi data. Jalankan ETL manual.':metaData.message}:
       url==='/api/data-readiness'?readinessData:
-      url==='/api/model/baseline'?model:url==='/api/model/comparison'?comparisonOverride:url.startsWith('/api/model/predict')?prediction:empty?{...payload,empty:true,kpis:{},trend:[]}:dataOverride||payload};
+      url==='/api/model/evaluation-h7'?evaluationData:url==='/api/model/baseline'?model:url==='/api/model/comparison'?comparisonOverride:url.startsWith('/api/model/predict')?predictionData:empty?{...payload,empty:true,kpis:{},trend:[]}:dataOverride||payload};
   };
   await act(async()=>{renderer=TestRenderer.create(React.createElement(App))});
   await settle();
@@ -146,6 +148,7 @@ test('date errors prevent incompatible analytics requests and never retain old K
     await act(async()=>renderer.root.findByProps({'aria-label':'Sampai tanggal'}).props.onChange({target:{value:'2026-01-01'}}));await settle();
     assert.match(text(),/Tanggal mulai harus sebelum/);
     assert.equal(requests.length,count);
+    assert.equal(renderer.root.findByProps({'aria-label':'Sampai tanggal'}).props.value,'2026-01-01');
     assert.equal(renderer.root.findAll(node=>node.props.className==='kpi-value').length,0);
   }finally{await dispose();}
 });
@@ -502,4 +505,121 @@ test('Laporan menampilkan empty state ketika data tidak tersedia', async () => {
   } finally {
     await dispose();
   }
+});
+const mountActual=options=>mount({metaData:cp4Meta,dataOverride:cp4Analytics,predictionData:cp4Prediction,readinessData:cp4Readiness,...options});
+test('CP4 actual source renders eight pages, notebook counts and real evaluation contract only',async()=>{
+ try{
+  await mountActual();
+  assert.deepEqual(renderer.root.findAll(node=>node.props.className==='kpi-value').map(visible),['2','6','3','125,0 mmHg']);
+  assert.ok(requests.some(row=>row.url==='/api/analytics?include_respondents=true'));
+  assert.ok(requests.some(row=>row.url==='/api/model/evaluation-h7'));
+  assert.ok(!requests.some(row=>row.url==='/api/model/comparison'||row.url==='/api/model/baseline'));
+  for(const page of ['Data Partisipan','Analisis Faktor Risiko','Tren Tekanan Darah','Prediksi Tekanan Darah','Evaluasi Model','Laporan & Ringkasan','Kelola Data','Dashboard']){
+   await act(async()=>button(page).props.onClick());await settle();
+   assert.equal(renderer.root.findByType('h1').children.join(''),page);
+   assert.doesNotMatch(text(),/Rerata SBP 7 hari berikutnya|Tidur kosong|Duduk kosong/);
+  }
+ }finally{await dispose()}
+});
+test('CP4 H7 endpoint renders four predictions, backend categories and separated forecast markers',async()=>{
+ try{
+  await mountActual({page:'Prediksi Tekanan Darah'});
+  await act(async()=>renderer.root.findByType('form').props.onSubmit({preventDefault(){}}));await settle();
+  assert.ok(requests.some(row=>row.url==='/api/model/predict-h7?respondent_id=DEMO-001'));
+  assert.equal(renderer.root.findAll(node=>node.props.className==='prediction-number').length,4);
+  assert.match(text(),/Normal tinggi/);assert.match(text(),/bukan error aktual/);assert.match(text(),/fixture-model/);
+  for(const plot of renderer.root.findAllByType('plot-probe')){
+   const forecasts=plot.props.data.filter(trace=>trace.name.includes('prediksi H+7'));
+   assert.equal(forecasts.length,2);
+   forecasts.forEach(trace=>{assert.deepEqual(trace.x,['2026-01-17']);assert.equal(trace.mode,'markers')});
+   plot.props.data.filter(trace=>trace.name.includes('pengamatan')).forEach(trace=>assert.ok(trace.x.every(date=>date<='2026-01-10')));
+  }
+ }finally{await dispose()}
+});
+test('CP4 unavailable release never requests synthetic model or fills four outputs',async()=>{
+ try{
+  await mountActual({page:'Prediksi Tekanan Darah',metaData:{...cp4Meta,capabilities:{...cp4Meta.capabilities,prediction_h7:false,evaluation_h7:false},reason_codes:{prediction_h7:'MODEL_UNAVAILABLE',evaluation_h7:'MODEL_UNAVAILABLE'}}});
+  assert.match(text(),/Release model H\+7 belum tersedia/);
+  assert.equal(button('Hitung prediksi H+7').props.disabled,true);
+  assert.equal(renderer.root.findAll(node=>node.props.className==='prediction-number').length,0);
+  assert.ok(!requests.some(row=>row.url.includes('/model/')));
+  await act(async()=>button('Evaluasi Model').props.onClick());await settle();
+  assert.doesNotMatch(text(),/Tabel metrik eksperimen|3,000/);
+ }finally{await dispose()}
+});
+test('CP4 capabilities hide individual detail and avoid requesting it',async()=>{
+ try{
+  await mountActual({page:'Data Partisipan',metaData:{...cp4Meta,capabilities:{...cp4Meta.capabilities,respondent_detail:false}}});
+  assert.match(text(),/Akses profil dan histori individu dibatasi/);
+  assert.doesNotMatch(text(),/R01/);
+  assert.ok(!requests.some(row=>row.url.includes('include_respondents')));
+  await act(async()=>button('Prediksi Tekanan Darah').props.onClick());await settle();
+  assert.doesNotMatch(text(),/DEMO-001/);assert.equal(button('Hitung prediksi H+7').props.disabled,true);
+ }finally{await dispose()}
+});
+test('CP4 missing provenance and empty filtered result remain explicit with no fabricated KPI',async()=>{
+ try{
+  await mountActual({metaData:{...cp4Meta,capabilities:{...cp4Meta.capabilities,analytics:false},message:'Provenance batch belum tersedia.'}});
+  assert.match(text(),/Provenance batch belum tersedia/);assert.equal(renderer.root.findAll(node=>node.props.className==='kpi-value').length,0);
+  assert.ok(!requests.some(row=>row.url.startsWith('/api/analytics')));
+  await dispose();await mountActual({dataOverride:{...cp4Analytics,summary:{n_catatan:0}}});
+  assert.match(text(),/Tidak ada catatan pada filter aktif/);assert.equal(renderer.root.findAllByType('plot-probe').length,0);
+ }finally{await dispose()}
+});
+test('CP4 invalid output, stale identity and unsupported origin do not display health predictions',async()=>{
+ try{
+  for(const broken of [{...cp4Prediction,model_run_id:'wrong-run'},{...cp4Prediction,prediction:{...cp4Prediction.prediction,morning_dbp_avg:null}},{...cp4Prediction,target_date:'2026-01-18'}]){
+   await mountActual({page:'Prediksi Tekanan Darah',predictionData:broken});
+   await act(async()=>renderer.root.findByType('form').props.onSubmit({preventDefault(){}}));await settle();
+   assert.equal(renderer.root.findAll(node=>node.props.className==='prediction-number').length,0);assert.match(text(),/Prediksi belum dapat ditampilkan/);await dispose();
+  }
+ }finally{await dispose()}
+});
+test('CP4 H7 result clears on changed origin and aborted responses cannot restore stale data',async()=>{
+ try{
+  await mountActual({page:'Prediksi Tekanan Darah'});
+  let done,signal,pending;
+  global.fetch=(_url,options)=>{signal=options.signal;return new Promise(resolve=>done=resolve)};
+  await act(async()=>{pending=renderer.root.findByType('form').props.onSubmit({preventDefault(){}})});
+  await act(async()=>renderer.root.findByProps({'aria-label':'Tanggal origin prediksi'}).props.onChange({target:{value:'2026-01-09'}}));
+  assert.equal(signal.aborted,true);
+  await act(async()=>{done({ok:true,json:async()=>cp4Prediction});await pending});await settle();
+  assert.equal(renderer.root.findAll(node=>node.props.className==='prediction-number').length,0);
+ }finally{await dispose()}
+});
+test('CP4 history excludes future observations and unknown categories/nulls never look normal or zero',()=>{
+ assert.equal(fmt(' '),'–');assert.equal(fmt([]),'–');assert.equal(fmt(null),'–');assert.equal(fmt(''),'–');assert.equal(fmt(NaN),'–');assert.equal(fmt(Infinity),'–');assert.equal(fmt(0),'0,0');
+ assert.equal(colorFor('Umur belum tersedia'),'#778391');assert.equal(colorFor('Tidak dikategorikan (<18 tahun)'),'#778391');
+ const chart=TestRenderer.create(React.createElement(H7PredictionCharts,{result:{...cp4Prediction,history_daily:[...cp4Prediction.history_daily,{date:'2026-01-17',morning_sbp_avg:999}]}}));
+ for(const plot of chart.root.findAllByType('plot-probe'))for(const trace of plot.props.data.filter(row=>row.name.includes('pengamatan')))assert.ok(trace.x.every(date=>date<='2026-01-10'));
+ chart.unmount();
+});
+
+
+test('CP4 eligible metadata selects the eligible ID rather than the first ineligible ID',async()=>{
+ try{
+  await mountActual({page:'Prediksi Tekanan Darah',metaData:cp4EligibleMeta,predictionData:{...cp4Prediction,respondent_id:'DEMO-002'}});
+  assert.equal(renderer.root.findByProps({'aria-label':'ID prediksi model'}).props.value,'DEMO-002');
+  assert.ok(renderer.root.findAllByType('strong').some(node=>visible(node)==='Kelayakan origin terbaru: 1 / 2 responden.'));
+  assert.match(text(),/konflik timestamp pada histori yang perlu ditinjau/);
+  await act(async()=>renderer.root.findByType('form').props.onSubmit({preventDefault(){}}));await settle();
+  assert.ok(requests.some(row=>row.url==='/api/model/predict-h7?respondent_id=DEMO-002'));
+  assert.equal(renderer.root.findAll(node=>node.props.className==='prediction-number').length,4);
+  await act(async()=>renderer.root.findByProps({'aria-label':'ID prediksi model'}).props.onChange({target:{value:'DEMO-001'}}));
+  global.fetch=async(url)=>{requests.push({url});return {ok:false,status:422,json:async()=>({detail:'Terdapat konflik waktu pada histori pengamatan.',error_code:'TIMESTAMP_CONFLICT',reason_codes:['TIMESTAMP_CONFLICT']})}};
+  await act(async()=>renderer.root.findByType('form').props.onSubmit({preventDefault(){}}));await settle();
+  assert.equal(renderer.root.findByProps({'aria-label':'ID prediksi model'}).props.value,'DEMO-001');
+  assert.ok(requests.some(row=>row.url==='/api/model/predict-h7?respondent_id=DEMO-001'));
+  assert.match(text(),/Terdapat konflik waktu/);assert.equal(renderer.root.findAll(node=>node.props.className==='prediction-number').length,0);
+ }finally{await dispose()}
+});
+test('CP4 manual ineligible selection survives same-context rerenders and resets for a new batch',async()=>{
+ try{
+  await act(async()=>{renderer=TestRenderer.create(React.createElement(ActivePages.Prediksi,{meta:cp4EligibleMeta,model:cp4Evaluation}))});await settle();
+  await act(async()=>renderer.root.findByProps({'aria-label':'ID prediksi model'}).props.onChange({target:{value:'DEMO-001'}}));
+  await act(async()=>renderer.update(React.createElement(ActivePages.Prediksi,{meta:{...cp4EligibleMeta},model:{...cp4Evaluation}})));await settle();
+  assert.equal(renderer.root.findByProps({'aria-label':'ID prediksi model'}).props.value,'DEMO-001');
+  await act(async()=>renderer.update(React.createElement(ActivePages.Prediksi,{meta:{...cp4EligibleMeta,data_version:'fixture-data-v2'},model:cp4Evaluation})));await settle();
+  assert.equal(renderer.root.findByProps({'aria-label':'ID prediksi model'}).props.value,'DEMO-002');
+ }finally{await dispose()}
 });

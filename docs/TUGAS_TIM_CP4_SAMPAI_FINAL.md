@@ -1,3 +1,39 @@
+# Pembagian empat peran CP4 — versi integrasi
+
+Sesuai paket tugas CP4 tanggal 12 Desember 2026, pekerjaan aktif dibagi ke empat
+slot berikut. Nama/username pemegang slot dikonfirmasi oleh tim; dokumen ini tidak
+mengasumsikan siapa yang diganti dari pembagian historis lima nama.
+
+| Slot | Peran | Branch usulan | Tanggung jawab penerimaan |
+| --- | --- | --- | --- |
+| A1 | Validasi Data, Database & Data Analytics | `cp4/anggota-1` | Hasil preprocessing, provenance, ETL transaksional, angka EDA, satuan dan denominator. |
+| A2 | Machine Learning & Model Evaluation | `cp4/anggota-2` | Empat target D+7, fitur 3 hari, manifest/versi, kategori, ranking validation/testing dan parity notebook. |
+| A3 | Backend API, Security & Deployment | `cp4/anggota-3` | Kontrak HTTP, auth/admin, source gates, konfigurasi runtime dan deployment. |
+| A4 | Frontend, Visualization & Storytelling | `cp4/anggota-4` | Delapan halaman, filter/state, grafik H+7, browser test dan dokumentasi pengguna. |
+
+Target integrasi adalah `cp4-integration`; pemilik repository yang memutuskan merge
+ke `main`. CP5 digunakan untuk presentasi, bukan branch implementasi baru.
+
+## Status paket ini
+
+Perubahan lintas frontend, API, ETL dan deployment dikerjakan karena permintaan
+pengguna untuk menuntaskan integrasi serta memperbaiki error. Pengujian otomatis
+bukan persetujuan anggota tim. Checklist review angka, model privat, akses, serta
+kesiapan publikasi tetap harus dicatat berdasarkan review yang benar-benar terjadi.
+
+- Implementasi dan hasil tes: [CP4_HASIL_PERBAIKAN.md](CP4_HASIL_PERBAIKAN.md).
+- Penerimaan UI: [CP4_UI_ACCEPTANCE.md](CP4_UI_ACCEPTANCE.md).
+- Instalasi dan penyiapan GitHub: [MULAI_DI_SINI.md](../MULAI_DI_SINI.md).
+- Tiga notebook final dan bukti kontribusi historis dipertahankan.
+- ZIP awal tidak memuat dataset/model privat. Setelah tiga CSV dikirim, notebook
+  asli berhasil dijalankan dan integrasi aktual diverifikasi. Dataset/model tetap
+  dipisahkan dalam bundle lokal, tidak menjadi source untuk GitHub.
+
+## Arsip pembagian sebelum paket empat anggota
+
+Isi historis di bawah tidak menjadi pembagian aktif. Lima nama dan target prediksi
+lama tetap dicatat agar riwayat kontribusi tidak hilang.
+
 # Pembagian pekerjaan Toba Health Insight
 
 Panduan kerja Hugo, Aldi, Ruben, Nahesson dan Kasih dari CP4 sampai final.

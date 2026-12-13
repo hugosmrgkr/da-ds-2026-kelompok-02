@@ -1,3 +1,84 @@
+# Panduan pengguna Tension — CP4
+
+Panduan instalasi: [MULAI_DI_SINI.md](../MULAI_DI_SINI.md).
+
+## 1. Periksa sumber dan hak akses
+
+Sumber yang ditampilkan berasal dari warehouse aktif. Label **sintetis** adalah demo.
+Label **aktual** tidak menjamin sumber telah diverifikasi independen. Akses data aktual
+memerlukan token admin serta konfigurasi akses aktual pada server. Masukkan token
+melalui formulir autentikasi; token tidak dimasukkan ke URL.
+
+Jika akses ditolak, gunakan token/peran yang benar. Halaman kosong karena filter,
+warehouse belum berisi data, model tidak tersedia, dan koneksi gagal memiliki pesan
+terpisah. Angka kosong ditampilkan sebagai tidak tersedia, bukan nol.
+
+## 2. Delapan halaman
+
+| Halaman | Penggunaan pada sumber aktual |
+| --- | --- |
+| Dashboard | Lihat responden unik, hari pengamatan, sesi, denominasi dan ringkasan notebook yang mengikuti filter. |
+| Data Partisipan | Tinjau profil minimal berkode serta riwayat yang diizinkan. Profil tidak dihitung ulang untuk setiap sesi. |
+| Analisis Faktor Risiko | Bandingkan asosiasi aktivitas, tidur, konsumsi, dan tiga kelompok merokok; korelasi bukan sebab-akibat. |
+| Tren Tekanan Darah | Bandingkan SBP/DBP pagi/malam dengan unit mmHg; seri harian dan moving average berasal dari backend. |
+| Prediksi Tekanan Darah | Pilih ID dan origin D; baca empat keluaran untuk tanggal D+7, cutoff WIB, versi dan alasan ketidaklayakan. |
+| Evaluasi Model | Periksa ranking validation, hasil testing yang benar-benar tersedia, rincian target dan cakupan run. |
+| Laporan Ringkasan | Baca temuan sesuai sumber/filter, pertanyaan analitik, kualitas, batas sampel dan batas model. |
+| Kelola Data | Periksa run/data version, kualitas, catatan review, kesiapan H+7 dan petunjuk ETL. Tidak ada tombol menimpa database. |
+
+Filter global memengaruhi analitik deskriptif. Metrik evaluasi model berasal dari
+run eksperimen yang tetap dan tidak dihitung ulang dengan filter tampilan.
+
+## 3. Membaca hasil H+7
+
+D adalah tanggal pengamatan terakhir pada origin yang dipilih. Model membutuhkan
+D−2, D−1, D berurutan, pengukuran lengkap/valid dan timestamp yang memenuhi cutoff.
+Cutoff ditampilkan dalam WIB. Output pada **D+7** adalah SBP pagi, DBP pagi,
+SBP malam, DBP malam; ini bukan deretan prediksi untuk setiap hari minggu berikutnya.
+
+Grafik membedakan histori dengan titik prediksi. *Perubahan dari D* adalah perubahan
+yang diperkirakan. *Error aktual* baru dapat ditampilkan ketika observasi valid pada
+D+7 sudah tersedia. Kategori referensi berasal dari backend, memerlukan usia dewasa
+yang valid, dan bukan diagnosis. Nilai rendah dan sistolik terisolasi adalah penanda
+terpisah, bukan pengganti kategori.
+
+Prediksi tidak tersedia jika model belum dipasang, versi paket/hash tidak cocok,
+batch model berbeda, origin tidak terverifikasi, profil/ID belum dikenal model,
+riwayat terputus, pengiriman terlambat, konflik timestamp, atau bacaan tidak valid.
+Pesan tersebut perlu ditindaklanjuti sesuai penyebabnya; tidak diatasi dengan
+mengubah data kosong menjadi nol atau memakai model sintetis.
+
+## 4. Mengapa ada catatan review setelah preprocessing?
+
+Preprocessing menormalkan data dan tetap menyimpan flag untuk ketidakkonsistenan
+atau outlier yang memerlukan peninjauan. **Perlu ditinjau tidak selalu berarti
+tekanan darah invalid.** Catatan review, bacaan tidak lengkap, dan syarat riwayat H+7
+dihitung terpisah. Stres/durasi duduk yang tidak ditanyakan dalam form final tidak
+dilaporkan sebagai kegagalan preprocessing.
+
+Website membaca PostgreSQL. Menjalankan notebook saja belum mengubah warehouse.
+Di Kelola Data lihat batch/run/hash; ikuti dry-run dan rekonsiliasi pada panduan
+instalasi untuk memastikan hasil notebook yang benar sudah aktif.
+
+## 5. Satuan dan batas penafsiran
+
+SBP/DBP memakai mmHg; tidur dan aktivitas notebook memakai menit; konsumsi kafein
+berarti volume minuman dalam mL, bukan massa kafein dalam mg. Frekuensi merokok
+mengikuti label sumber notebook (kali/hari). `n` selalu dibaca bersama grain:
+responden, catatan harian, sesi, atau pasangan prediksi.
+
+Sampel kecil dengan pengukuran berulang tidak mewakili seluruh populasi. Evaluasi
+retrospektif bukan bukti akurasi klinis prospektif. Status aktual tidak membuktikan
+keaslian sumber secara independen. Cakupan prediksi dapat lebih kecil dari jumlah
+responden, dan hasil digunakan sebagai prototipe akademik.
+
+---
+
+## Arsip panduan CP1–CP3
+
+Bagian di bawah dipertahankan untuk konteks demo historis. Untuk fitur aktual CP4,
+gunakan panduan di atas.
+
 # Panduan cepat dashboard Toba Health Insight (Checkpoint M6–M8)
 
 > **DATA SINTETIS / SIMULASI** — semua angka adalah data contoh untuk pengujian sistem, bukan kesimpulan kesehatan masyarakat atau diagnosis.

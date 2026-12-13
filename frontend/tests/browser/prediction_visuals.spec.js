@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {mkdir} from 'node:fs/promises';
 
-const screenshotDir=(process.env.CP3_REPORT_DIR||'../reports/hugo_stage3')+'/screenshots';
+const screenshotDir=(process.env.CP3_REPORT_DIR||'../data/private/test_reports/cp4')+'/screenshots';
 async function openPrediction(page){
  await page.goto('/#'+encodeURIComponent('Prediksi Tekanan Darah'));
  await expect(page.getByRole('button',{name:'Hitung perkiraan model'})).toBeEnabled();

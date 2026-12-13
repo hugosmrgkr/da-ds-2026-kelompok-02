@@ -1,0 +1,120 @@
+{
+  "date": "2026-12-13",
+  "timezone": "Asia/Jakarta",
+  "source": "local execution evidence",
+  "backend_full": {
+    "passed": 558,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 2,
+    "seconds": 299.427,
+    "database": "PostgreSQL 16.2 disposable",
+    "skip_reasons": [
+      "Retired v1 API module",
+      "Private model parity opt-in; separately executed and passed with actual supplied data"
+    ]
+  },
+  "backend_followup": {
+    "h7_api_security": {
+      "passed": 80,
+      "skipped": 1,
+      "private_parity_separately_passed": true
+    },
+    "source_archive_and_local_setup_and_hygiene": {
+      "passed": 40,
+      "failed": 0
+    },
+    "notebook_analytics_runtime_warnings_as_errors": {
+      "passed": 9,
+      "failed": 0
+    }
+  },
+  "frontend_unit": {
+    "passed": 36,
+    "failed": 0
+  },
+  "frontend_build": {
+    "status": "PASS",
+    "warning": "Plotly bundle approximately 5 MB"
+  },
+  "browser_system": {
+    "passed": 28,
+    "failed": 0,
+    "skipped": 0,
+    "database": "PostgreSQL 16.2",
+    "source": "real synthetic ETL + API + React, plus actual-contract synthetic response fixtures",
+    "browser": "Chromium 158"
+  },
+  "actual_notebooks": {
+    "preprocessing_original_code_cells": 75,
+    "eda_original_code_cells": 80,
+    "modeling_original_code_cells": 34,
+    "final_csv_values_equal_user_upload": true,
+    "only_csv_byte_difference": "CRLF versus LF",
+    "source_notebooks_unchanged": true,
+    "eda_aggregate_parity_checks": 1306,
+    "eda_mismatches": 0,
+    "model_prediction_parity_tolerance": 1e-10,
+    "model_postgresql_private_parity": "PASS"
+  },
+  "actual_system": {
+    "status": "PASS",
+    "source_kind": "actual",
+    "participants": 19,
+    "daily_records": 798,
+    "session_records": 1596,
+    "forecast_eligible": 2,
+    "forecast_ineligible": 17,
+    "ineligible_reason_counts": {
+      "TIMESTAMP_CONFLICT": 17
+    },
+    "validation_candidates": 20,
+    "test_methods": 5,
+    "origin_date": "2026-12-08",
+    "target_date": "2026-12-15",
+    "anonymous_http_status": 401,
+    "viewer_http_status": 403,
+    "admin_http_status": 200,
+    "browser_desktop_pages": 8,
+    "browser_mobile_pages": 8,
+    "browser_prediction_targets": 4,
+    "default_selection_eligible": true,
+    "browser_errors": 0,
+    "private_screenshots_saved": 0
+  },
+  "actual_model": {
+    "validation_candidates": 20,
+    "best_ml_validation": "Ridge alpha=100 | BP historis",
+    "best_overall_validation": "Ridge alpha=100 | BP historis",
+    "test_pairs": 53,
+    "test_respondents": 19,
+    "macro_mae_test_ml": 3.227583448639633,
+    "macro_mae_test_mean3": 3.1375786163522013,
+    "forecast_eligible": 2,
+    "forecast_total": 19,
+    "forecast_cutoff": "2026-12-09 00:00:00",
+    "package_versions": {
+      "pandas": "2.2.3",
+      "numpy": "2.1.3",
+      "scikit_learn": "1.6.1"
+    }
+  },
+  "source_audit": {
+    "status": "PASS",
+    "scope": "current source files and archive; remote Git history not available"
+  },
+  "not_executed": [
+    "Docker Engine/image build",
+    "PowerShell script execution on Windows",
+    "Deployment into user computer existing database",
+    "Remote Git history review or push"
+  ],
+  "packaged_installation": {
+    "archive_integrity": "PASS",
+    "two_zip_extraction": "PASS",
+    "stdlib_only_configuration": "PASS",
+    "configuration_replay": "PASS",
+    "private_model_full_artifact_verification": "PASS",
+    "credentials_in_zip": false
+  }
+}

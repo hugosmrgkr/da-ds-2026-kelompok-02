@@ -20,7 +20,7 @@ from app.warehouse_audit import audit_warehouse
 def client(warehouse_engine,monkeypatch):
     sessions=sessionmaker(bind=warehouse_engine,expire_on_commit=False)
     monkeypatch.setattr(main,'engine',warehouse_engine)
-    monkeypatch.setenv('MODEL_DIR',str(Path(__file__).resolve().parents[2]/'models'))
+    monkeypatch.setenv('MODEL_DIR',str(Path(__file__).resolve().parents[2]/'models/demo_cp4'))
     def database():
         with sessions() as db: yield db
     main.app.dependency_overrides[get_db]=database

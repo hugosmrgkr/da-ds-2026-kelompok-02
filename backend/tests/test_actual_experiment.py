@@ -136,7 +136,14 @@ def test_release_package_roundtrip_and_tamper_rejection(tmp_path):
         verify_release_package(rel_dir)
 
 
-def test_cli_pipeline_preserves_cp3_p2_week10_artifacts():
+def test_cli_pipeline_preserves_cp3_p2_week10_artifacts(tmp_path, monkeypatch):
+    # Exercise the complete CLI in an isolated checkout. This regression test
+    # must not overwrite the repository's recorded releases and reports.
+    import shutil
+    import etl.train_actual_model as cli
+    shutil.copytree(ROOT / 'data' / 'sample', tmp_path / 'data' / 'sample')
+    shutil.copytree(ROOT / 'models', tmp_path / 'models')
+    monkeypatch.setattr(cli, 'ROOT', tmp_path)
     before = legacy_artifact_hashes()
     summary = run_cli_execute(run_synthetic_protocol=True)
     after = legacy_artifact_hashes()

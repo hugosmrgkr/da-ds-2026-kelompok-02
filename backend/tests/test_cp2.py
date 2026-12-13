@@ -69,8 +69,18 @@ def test_actual_sleep_is_not_inferred(source_pair):
     p,d,s,q=prepare(*source_pair,synthetic=False)
     assert all(row['sleep_hours'] is None for row in d)
     assert q['issue_counts']['sleep_semantics_unconfirmed']==564
-    assert q['issue_counts']['invalid_category']>0  # damaged sitting labels are fixture-only mappings
-    assert prepare(*source_pair,synthetic=True)[1][0]['sitting']=='4\u20137 jam'
+    assert q['issue_counts']['invalid_category']>0
+    # A replacement character does not identify a range reliably. Both source
+    # modes preserve it as missing and record the offending field for review.
+    for synthetic in (False, True):
+        _, days, _, quality = prepare(*source_pair, synthetic=synthetic)
+        assert days[0]['sitting'] is None
+        assert any(issue['field']=='sitting' and issue['row']==2
+                   and issue['code']=='invalid_category' for issue in quality['issues'])
+    # A complete, recognized label remains usable; the rule does not discard
+    # valid categories merely to avoid the damaged input.
+    source_pair[1].iloc[0,18]='4–7 jam'
+    assert prepare(*source_pair,synthetic=True)[1][0]['sitting']=='4–7 jam'
 
 
 def test_duplicate_keys_and_unmatched_ids_are_quarantined(source_pair):

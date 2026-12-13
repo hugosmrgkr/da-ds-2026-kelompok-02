@@ -137,3 +137,71 @@ def test_correlation_reports_pair_counts_and_not_available_when_filtered_empty()
     assert empty["correlations"][0]["pearson_pooled"] is None
     assert not empty["respondent_summary"]["rows"]
     json.dumps(empty, allow_nan=False)
+
+
+def test_review_flags_keep_denominators_and_distinguish_missing_measurements():
+    src = _snapshot(
+        _day("CP4-SYNTH-A", "2026-11-01", flag_outlier=True, flag_needs_review=True),
+        _day("CP4-SYNTH-A", "2026-11-02", smoked="Tidak", smoke_count=2,
+             flag_smoking_conflict=True, flag_inconsistency=True, flag_needs_review=True),
+        _day("CP4-SYNTH-B", "2026-11-02", morning_sbp2=None),
+    )
+    result = analytics_notebook(src)
+    quality = result["quality"]
+    assert result["summary"]["n_catatan"] == quality["retained_rows"] == 3
+    assert quality["review_rows"] == 2
+    assert quality["total_bp_sessions"] == 6
+    assert quality["complete_bp_sessions"] == 5
+    assert quality["daily_target_complete"] == 2
+    assert quality["missing_values"]["morning_sbp_avg"] == 1
+    assert quality["missing_values"]["smoke_count_eda"] == 1
+    assert quality["quality_status_counts"] == {
+        "no_detected_issue": 1, "inconsistency": 1, "outlier": 1, "inconsistency_and_outlier": 0,
+    }
+    assert "stress" not in quality["missing_values"]
+    assert result["summary"]["mean_morning_sbp_avg"] is not None
+
+
+def test_authorized_summary_has_minimal_nullable_profile_without_source_ids():
+    src = _snapshot(_day("CP4-SYNTH-A", "2026-11-01"), _day("CP4-SYNTH-A", "2026-11-03"))
+    result = analytics_notebook(src, include_respondents=True)
+    person = result["respondent_summary"]["rows"][0]
+    assert person["kode_responden_eda"] == "R01"
+    assert person["age"] == 26 and person["gender"] is None
+    assert person["first_date"] == "2026-11-01" and person["last_date"] == "2026-11-03"
+    assert not {"respondent_id", "conditions_json", "bp_medication_profile"} & person.keys()
+    assert "CP4-SYNTH" not in json.dumps(result, allow_nan=False)
+
+
+def test_source_period_policy_follows_exact_content_not_new_run_timestamp(monkeypatch):
+    from backend.app import notebook_analytics as module
+    identity = ("a" * 64, "b" * 64, "c" * 64)
+    monkeypatch.setitem(module.REVIEW_DATASETS, identity, "2026-12-03")
+    src = _snapshot(_day("CP4-SYNTH-A", "2026-12-02"), _day("CP4-SYNTH-A", "2026-12-03"))
+    src.metadata = dict(zip(("data_version", "profile_sha256", "quality_sha256"), identity))
+    src.metadata["run_id"] = "fixture_new_reproduction_run"
+    result = analytics_notebook(src)
+    assert result["sensitivity"]["source_review_start"] == "2026-12-03"
+    scenario = next(row for row in result["sensitivity"]["scenarios"] if row["skenario"] == "sensitivitas_periode_sumber")
+    assert scenario["summary"]["n_catatan"] == 1
+    src.metadata["quality_sha256"] = "d" * 64
+    unrelated = analytics_notebook(src)
+    assert unrelated["sensitivity"]["source_review_start"] is None
+    assert not any(row["skenario"] == "sensitivitas_periode_sumber" for row in unrelated["sensitivity"]["scenarios"])
+
+
+def test_smoking_habit_is_based_on_valid_full_batch_and_stable_under_date_filter():
+    days = []
+    for i in range(4):
+        date = f"2026-11-0{i+1}"
+        days.extend([_day("A", date),
+                     _day("B", date, smoked="Ya" if i == 0 else "Tidak", smoke_count=2 if i == 0 else 0),
+                     _day("C", date, smoked="Ya" if i < 3 else "Tidak", smoke_count=8 if i < 3 else 0)])
+    days[0].update(smoked="Ya", smoke_count=4, flag_smoking_conflict=True, flag_inconsistency=True, flag_needs_review=True)
+    result = analytics_notebook(_snapshot(*days), {"start_date":"2026-11-04"})
+    rows = result["lifestyle_associations"]["smoking_habit"]
+    assert [r["n_responden"] for r in rows] == [1,1,1]
+    assert [r["n_catatan"] for r in rows] == [1,1,1]
+    full = analytics_notebook(_snapshot(*days))["lifestyle_associations"]
+    assert [r["n_catatan"] for r in full["smoking_frequency_bands"]] == [1,0,3,0]
+    assert [r["n_catatan"] for r in full["sleep_bands"]] == [0,0,12,0]

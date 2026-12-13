@@ -1,3 +1,49 @@
+# Toba Health Insight / Tension — CP4
+
+**Mulai dari [MULAI_DI_SINI.md](MULAI_DI_SINI.md).** Panduan tersebut memuat
+cara menjalankan versi demo, memasang hasil preprocessing aktual, memverifikasi
+model H+7, dan menyiapkan perubahan untuk GitHub.
+
+## Pembaruan integrasi 13 Desember 2026
+
+Delapan halaman kini memilih kontrak berdasarkan sumber aktif. Data aktual memakai
+adapter notebook dan endpoint H+7; data sintetis tetap memakai eksperimen demo historis.
+Prediksi aktual menghasilkan **empat nilai pada tanggal D+7** (SBP/DBP pagi/malam)
+dari **tiga hari berturut-turut D−2..D**. Riwayat, prediksi, dan observasi target
+jika sudah tersedia ditampilkan terpisah. Angka H+1..H+6 tidak dibentuk dari model satu titik.
+
+ETL memeriksa empat keluaran notebook, identitas batch, dan hash sumber. Dry-run
+secara eksplisit menyatakan bahwa data belum ditulis. Rekonsiliasi menjelaskan
+apakah warehouse sudah sama dengan hasil preprocessing, masih legacy tanpa provenance,
+atau memiliki batch lain. Penanda *perlu ditinjau*, kelengkapan bacaan, dan kelayakan
+H+7 memiliki arti berbeda; nilai kosong tidak diganti nol.
+
+Stack lokal memakai alamat layanan `db`, tanpa ketergantungan nama container/jaringan
+komputer sebelumnya. Runtime model sintetis dipisahkan dari runtime notebook H+7.
+`start_main.ps1 -Demo` memuat fixture hanya ke warehouse kosong; startup biasa tidak
+menjalankan ETL. Untuk data aktual tetap diperlukan admin yang terautentikasi.
+
+### Isi dan batas paket
+
+- Source aplikasi, tiga notebook final asli, fixture sintetis, dan model demo tersedia.
+- **ZIP source tidak memuat data/model aktual.** Tiga CSV yang kemudian diunggah
+  pengguna telah direproduksi memakai notebook asli; output preprocessing,
+  quality/status, dan model H+7 terverifikasi disediakan pada ZIP lokal terpisah.
+  Pengujian mencakup data aktual pada PostgreSQL uji, API, dan browser. Database
+  di komputer pengguna tidak diubah dari sesi ini.
+- Hasil model dihitung ulang dari data yang dikirim, bukan ditulis sebagai angka
+  hardcoded. Origin 8 Desember 2026 menghasilkan target 15 Desember 2026; 2/19
+  responden layak, sedangkan 17 lainnya tertahan karena konflik timestamp.
+- Hasil pengujian dan batas verifikasi terbaru: [docs/CP4_HASIL_PERBAIKAN.md](docs/CP4_HASIL_PERBAIKAN.md).
+- Panduan penggunaan: [docs/PANDUAN_PENGGUNA.md](docs/PANDUAN_PENGGUNA.md).
+- Pembagian empat peran CP4: [docs/TUGAS_TIM_CP4_SAMPAI_FINAL.md](docs/TUGAS_TIM_CP4_SAMPAI_FINAL.md).
+
+## Riwayat dokumentasi CP1–CP3 dan prosedur ETL
+
+Bagian berikut dipertahankan sebagai riwayat pekerjaan. Status "belum terintegrasi"
+dan target prediksi lama di bagian historis merujuk versi saat itu; untuk penggunaan
+sekarang ikuti panduan CP4 di atas. Bukti kontribusi dan artefak lama tidak ditulis ulang.
+
 # Toba Health Insight - Dashboard v1 CP3
 
 ## Data penelitian dan ETL aktual

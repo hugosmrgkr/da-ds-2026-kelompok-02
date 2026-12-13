@@ -1,7 +1,10 @@
 """P2-04: definisi KPI, konsistensi dengan filter/periode, dan tidak ada pembanding palsu."""
 import pandas as pd
 import pytest
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
 from app.analytics_v2 import KPI_DEFINITIONS
+from app.models import BPSession, SessionType
 from test_cp3_stage1 import client, loaded  # noqa: F401
 
 
@@ -53,6 +56,19 @@ def test_filters_apply_consistently_to_all_kpis(loaded):
     assert data['kpis']['respondents'] == 1
     assert {r['respondent_id'] for r in data['session_rows']} == {rid}
     assert data['kpis']['daily_records'] == len(data['daily_rows'])
+
+
+def test_missing_session_rows_do_not_erase_accepted_daily_denominator(loaded, warehouse_engine):
+    baseline = get(loaded)
+    with Session(warehouse_engine) as db:
+        morning = db.scalar(select(SessionType.id).where(SessionType.name == 'Pagi'))
+        db.execute(delete(BPSession).where(BPSession.session_id == morning))
+        db.commit()
+    scoped = get(loaded, session='Pagi')
+    assert scoped['kpis']['sessions'] == 0 and scoped['kpis']['mean_sbp'] is None
+    assert scoped['kpis']['daily_records'] == baseline['kpis']['daily_records']
+    assert scoped['kpis']['respondents'] == baseline['kpis']['respondents']
+    assert scoped['empty'] is False and scoped['empty_reason'] == 'no_valid_sessions'
 
 
 def test_comparison_equals_independent_query_of_previous_period(loaded):

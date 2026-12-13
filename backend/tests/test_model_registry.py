@@ -4,12 +4,14 @@ from io import BytesIO
 import json
 from pathlib import Path
 import shutil
+import warnings
 
 import joblib
 import numpy as np
 import pandas as pd
 import pytest
 from sqlalchemy.orm import Session
+from sklearn.exceptions import InconsistentVersionWarning
 
 from app import model_registry as registry
 from app.baseline import FEATURES, make_training
@@ -23,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 @pytest.fixture
 def bundle(tmp_path):
     folder = tmp_path / 'models/experiments'
-    shutil.copytree(ROOT / 'models/experiments', folder)
+    shutil.copytree(ROOT / 'models/demo_cp4/experiments', folder)
     return folder
 
 
@@ -64,6 +66,20 @@ def test_metadata_never_unpickles_and_unknown_legacy_batch_is_explicit(bundle, m
     info = registry.load_metadata(bundle)
     assert info['artifact_integrity_verified'] and info['warehouse_batch_match'] is None
     assert info['compatibility_status'] == 'batch_unverified'
+
+
+def test_runtime_mismatch_does_not_silently_serve_predictions(monkeypatch):
+    monkeypatch.setattr(registry, '_verified_bundle', lambda *args, **kwargs: ({}, b'fixture'))
+
+    def incompatible(*args, **kwargs):
+        warnings.warn(InconsistentVersionWarning(
+            estimator_name='FixtureEstimator', current_sklearn_version='1.0', original_sklearn_version='0.0'
+        ))
+
+    monkeypatch.setattr(registry.joblib, 'load', incompatible)
+    with pytest.raises(registry.RegistryError) as error:
+        registry.load_model('fixture')
+    assert error.value.code == 'MODEL_RUNTIME_MISMATCH'
 
 
 @pytest.mark.parametrize('kind', ['actual', 'empty', 'unknown', None])

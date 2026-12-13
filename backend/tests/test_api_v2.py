@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 os.environ['DATABASE_URL']='sqlite://'
 os.environ['SAMPLE_DATA_DIR']=str(ROOT/'data/sample')
-os.environ['MODEL_DIR']=str(ROOT/'models')
+os.environ['MODEL_DIR']=str(ROOT/'models/demo_cp4')
 os.environ['ENABLE_IMPORT']='false'
 from fastapi.testclient import TestClient
 from app.main import app

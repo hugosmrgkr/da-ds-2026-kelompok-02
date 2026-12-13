@@ -200,6 +200,7 @@ def test_actual_access_rejected_before_snapshot(
         assert response.status_code == status
         assert "FIXTURE-A" not in response.text
         assert "PRIVATE-FIXTURE" not in response.text
+        assert "prediction_eligibility" not in response.json()
 
 
 # ============================================================
@@ -226,6 +227,39 @@ def test_actual_metadata(cp4_api):
     assert data["capabilities"]["analytics"] is True
 
     assert "PRIVATE-FIXTURE" not in response.text
+
+
+def test_metadata_eligible_selection_uses_history_rules_without_inference(cp4_api, monkeypatch):
+    api, snapshot, release = cp4_api
+    monkeypatch.setattr(release.model, "predict", lambda *args: pytest.fail("Metadata must not run inference"))
+    response = api.get("/api/meta", headers=auth())
+    assert response.status_code == 200
+    eligibility = response.json()["prediction_eligibility"]
+    assert {k: v for k, v in eligibility.items() if k != "respondent_checks"} == {
+        "origin_date": "2026-01-10", "cutoff": "2026-01-11T00:00:00+07:00",
+        "target_date": "2026-01-17", "eligible_ids": ["FIXTURE-A"],
+        "eligible_count": 1, "total_respondents": 2,
+        "reason_counts": {"UNKNOWN_TO_MODEL": 1}
+    }
+    assert "morning_sbp_avg" not in eligibility
+    checks = {item["respondent_id"]: item for item in eligibility["respondent_checks"]}
+    assert checks["FIXTURE-A"]["eligible"] is True
+    assert checks["FIXTURE-B"]["reason_codes"] == ["UNKNOWN_TO_MODEL"]
+    snapshot.daily.loc[0, "flag_timestamp_conflict"] = True
+    changed = api.get("/api/meta", headers=auth()).json()["prediction_eligibility"]
+    assert changed["eligible_ids"] == [] and changed["eligible_count"] == 0
+    assert changed["reason_counts"] == {"TIMESTAMP_CONFLICT": 1, "UNKNOWN_TO_MODEL": 1}
+    check = next(item for item in changed["respondent_checks"] if item["respondent_id"] == "FIXTURE-A")
+    assert check["history_issues"][0]["reason_codes"] == ["TIMESTAMP_CONFLICT"]
+
+
+def test_metadata_eligibility_is_unknown_when_model_unavailable(cp4_api, monkeypatch):
+    api, _, _ = cp4_api
+    monkeypatch.setattr(main, "configured_release", lambda request: None)
+    response = api.get("/api/meta", headers=auth())
+    assert response.status_code == 200
+    assert response.json()["prediction_eligibility"] is None
+    assert response.json()["capabilities"]["prediction_h7"] is False
 
 
 def test_actual_analytics_and_date_filter(cp4_api):
@@ -337,6 +371,13 @@ def test_prediction_h7_four_targets(cp4_api, monkeypatch):
     assert set(data["category"]) == {
         "Pagi", "Malam"
     }
+    assert len(data["history_daily"]) == 3
+    assert data["last_observed"]["date"] == data["origin_date"]
+    assert data["last_observed"]["morning_sbp_avg"] == 122.5
+    assert data["actual_at_target"] is None
+    assert data["actual_error"] is None
+    assert data["predicted_change_from_origin"]["morning_sbp_avg"] == -3.0
+    assert all(set(row) == {"date", *data["prediction"]} for row in data["history_daily"])
 
 
 def test_unknown_respondent(cp4_api):
