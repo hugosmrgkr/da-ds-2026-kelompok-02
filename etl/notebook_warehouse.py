@@ -134,13 +134,47 @@ def reconcile(db, batch):
     """Count matched, conflicting, new and warehouse-only records without writes."""
     if _tables_present(db.connection()):
         checks, _ = _snapshot(db, batch)
+        checks.update(_import_diagnosis(db, batch, checks))
         return checks
     return {
         "source_kind": "empty", "warehouse_days": 0, "identical_days": 0, "conflict_days": 0,
         "new_days": len(batch.days), "warehouse_only_days": 0, "profile_conflicts": 0,
         "warehouse_only_profiles": 0, "missing_notebook_sessions": 0, "orphan_measurements": 0,
         "source_state_invalid": False, "differences_by_field": {},
+        "database_matches_batch": False, "notebook_provenance": "not_loaded",
+        "next_action": "write_empty_warehouse",
+        "message": "Batch file belum dimuat. Gunakan --write-notebook pada PostgreSQL kosong setelah validasi.",
     }
+
+
+def _import_diagnosis(db, batch, checks):
+    """Explain a stale dashboard without changing or silently merging a warehouse."""
+    result = {"database_matches_batch": False, "notebook_provenance": "not_loaded"}
+    if checks["source_kind"] == "empty" and not checks["warehouse_days"]:
+        return {**result, "next_action": "write_empty_warehouse",
+                "message": "Batch file belum dimuat. Gunakan --write-notebook pada PostgreSQL kosong setelah validasi."}
+    if checks["source_kind"] != "actual":
+        return {**result, "next_action": "use_separate_actual_database",
+                "message": "Database aktif bukan sumber aktual. Muat batch aktual ke database terpisah; data tidak digabung otomatis."}
+    required = set(notebook_metadata.tables)
+    present = set(inspect(db.connection()).get_table_names())
+    if not required <= present:
+        result["notebook_provenance"] = "missing" if not (required & present) else "incomplete"
+    else:
+        try:
+            verify_notebook_snapshot(db, batch)
+        except NotebookDataError:
+            result["notebook_provenance"] = "mismatch"
+        else:
+            return {**result, "database_matches_batch": True, "notebook_provenance": "verified",
+                    "next_action": "none",
+                    "message": "Isi warehouse, metadata run, hash, unit, dan flag kualitas cocok dengan batch notebook."}
+    return {**result, "next_action": "stage_backup_activate",
+            "message": (
+                "Hasil preprocessing belum sama dengan snapshot aktif atau provenance belum lengkap. "
+                "CSV yang diperbaiki tidak memperbarui dashboard otomatis. Gunakan --stage-notebook, "
+                "verifikasi backup, lalu --activate-notebook untuk mengganti snapshot secara transaksional."
+            )}
 
 
 def _verify_existing_notebook_batch(db, batch, profiles, daily):

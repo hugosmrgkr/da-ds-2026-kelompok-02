@@ -27,12 +27,30 @@ MED_DAILY_GROUPS = ("Tidak pernah melaporkan minum obat", "Minum obat hari ini (
 DAY_TYPES = ("Hari kerja", "Akhir pekan")
 CONTEXTS = ("Merokok", "Minum kopi, teh, atau minuman berkafein", "Berolahraga")
 REVIEW_PERIODS = {"batch_praktik_20261212_003035_870452": "2026-12-03"}
+# The supplied final EDA notebook explicitly reviews observations from 3 Dec.
+# This exact batch was reproduced from the supplied raw/profile files with all
+# 75 original preprocessing cells; its values equal the supplied final CSV.
+# Bind the policy to all three content hashes, so rerunning the same notebook
+# with a new timestamp run_id preserves the analysis, while unrelated datasets
+# do not inherit the historical source-period assumption.
+REVIEW_DATASETS = {
+    (
+        "54d6fe44cf56e963336e001fa08fd732373cbfb0d2adfa1ac4998c50deb81c40",
+        "0d9974e9718b93733432dd763423a3266f6c8e94d60a27cf9d9a42503749cfef",
+        "c5f7556c1f6423ca2eef2407078afcdb19d09c8317496bf0ae80c9740af2a72a",
+    ): "2026-12-03",
+}
 FILTER_KEYS = ("gender", "province", "city", "occupation", "education", "age_group",
                "respondent_id", "start_date", "end_date", "session")
 
 
 def _records(rows):
     return json.loads(pd.DataFrame(rows).to_json(orient="records", date_format="iso", double_precision=15))
+
+
+def _source_review_start(metadata):
+    identity = tuple(metadata.get(field) for field in ("data_version", "profile_sha256", "quality_sha256"))
+    return REVIEW_DATASETS.get(identity, REVIEW_PERIODS.get(metadata.get("run_id")))
 
 
 def _categories(answer, history, levels):
@@ -62,6 +80,14 @@ def _prepare(snapshot):
     conflict = day["flag_smoking_conflict"].eq(True)
     day["smoked_eda"] = day["smoked"].mask(conflict)
     day["smoke_count_eda"] = day["smoke_count"].mask(conflict)
+    # New descriptive cohort uses only non-conflicting daily answers, computed
+    # across the complete batch before filters. It is not a lifetime diagnosis.
+    valid_smoke = day["smoked_eda"].isin(BINARY)
+    valid_n = valid_smoke.groupby(day["respondent_id"]).transform("sum")
+    smoke_n = day["smoked_eda"].eq("Ya").groupby(day["respondent_id"]).transform("sum")
+    fraction = smoke_n.div(valid_n.where(valid_n.gt(0)))
+    day["smoking_habit"] = pd.cut(fraction, [-0.001, 0, 0.5, 1],
+                                  labels=["0% hari", ">0–50% hari", ">50% hari"], include_lowest=True)
     day["pernah_ya_merokok"] = day["smoked"].eq("Ya").groupby(day["respondent_id"]).transform("any")
     day["kategori_merokok"] = _categories(day["smoked_eda"], day["pernah_ya_merokok"], SMOKE_GROUPS)
     day["pernah_ya_obat"] = day["medication"].eq("Ya").groupby(day["respondent_id"]).transform("any")
@@ -154,6 +180,7 @@ def _group_stats(day, field, groups, levels=None, outcomes=OUTCOMES):
             "n_catatan": len(data), "n_responden": len(people), "n_catatan_valid": int(valid.sum()),
             "persen_dari_catatan_valid": 100 * len(data) / valid.sum() if valid.any() else None,
             "n_catatan_per_outcome": data[list(outcomes)].count().to_dict(),
+            "n_responden_per_outcome": people[list(outcomes)].count().to_dict(),
             "mean_catatan": data[list(outcomes)].mean().to_dict(), "mean_per_responden": people.mean().to_dict(),
         })
     return _records(rows)
@@ -216,6 +243,8 @@ def _age(day):
             "kelompok_umur": f"{int(low)}-{min(int(low) + 9, 120)} tahun",
             "n_responden": len(data), "n_catatan": int(data["n_catatan"].sum()),
             "umur_min": int(data["age"].min()), "umur_max": int(data["age"].max()),
+            "n_catatan_per_outcome": table.loc[table["respondent_id"].isin(data.index), list(OUTCOMES)].count().to_dict(),
+            "n_responden_per_outcome": data[list(OUTCOMES)].count().to_dict(),
             **{f"mean_{field}": data[field].mean() for field in OUTCOMES},
         })
     correlations = [{
@@ -247,12 +276,24 @@ def _lifestyle(day, med_levels, session):
 
     result = {
         "age": _age(day),
+        "smoking_habit": _group_stats(day, "smoking_habit", day["smoking_habit"],
+                                      ("0% hari", ">0–50% hari", ">50% hari")),
+        "gender": _group_stats(day, "gender", day["gender"].where(day["gender"].notna() & day["gender"].ne(""))),
+        "activity_intensity": [row for field in ("light_minutes", "moderate_minutes", "heavy_minutes")
+                               for row in _group_stats(day, field, pd.cut(day[field], [-.01, 0, 30, 60, np.inf],
+                                        labels=["0", ">0–30", ">30–60", ">60"]), ("0", ">0–30", ">30–60", ">60"))],
         "sleep": _group_stats(day, "sleep_minutes", exact(day["sleep_minutes"])),
+        "sleep_bands": _group_stats(day, "sleep_minutes", pd.cut(day["sleep_minutes"],
+            [0, 360, 420, 540, np.inf], right=False, labels=["<6 jam", "6–<7 jam", "7–<9 jam", "≥9 jam"]),
+            ("<6 jam", "6–<7 jam", "7–<9 jam", "≥9 jam")),
         "activity": _group_stats(day, "activity_total_minutes", pd.cut(
             day["activity_total_minutes"], [-.01, 0, 30, 60, np.inf], labels=["0", ">0–30", ">30–60", ">60"])),
         "caffeine": _group_stats(day, "caffeine_total_ml", pd.cut(
             day["caffeine_total_ml"], [-.01, 0, 200, 400, np.inf], labels=["0", ">0–200", ">200–400", ">400"])),
         "smoking_frequency": _group_stats(smoke, "smoke_count_eda", exact(smoke["smoke_count_eda"])),
+        "smoking_frequency_bands": _group_stats(smoke, "smoke_count_eda", pd.cut(
+            smoke["smoke_count_eda"], [0, 3, 6, 9, np.inf], labels=["1–3", "4–6", "7–9", "≥10"]),
+            ("1–3", "4–6", "7–9", "≥10")),
         "diet": [row for field in DIET for row in _group_stats(day, field, day[field], BINARY)],
         "smoking": _group_stats(day, "kategori_merokok", day["kategori_merokok"], SMOKE_GROUPS, (*OUTCOMES, *DELTAS)),
         "medication": _group_stats(day, "kategori_obat", day["kategori_obat"], med_levels, (*OUTCOMES, *DELTAS)),
@@ -314,7 +355,8 @@ def _variability(day):
         "available": bool(means[field].notna().any()), "n_responden": len(means),
         "n_responden_valid": int(means[field].notna().sum()),
         "mean_dari_mean_responden": means[field].mean(), "sd_antar_mean_responden": means[field].std(),
-        "median_sd_dalam_responden": deviations[field].median(),
+        "median_sd_dalam_responden": deviations[field].median() if deviations[field].notna().any() else None,
+        "n_responden_dengan_sd": int(deviations[field].notna().sum()),
         "min_mean_responden": means[field].min(), "max_mean_responden": means[field].max(),
     } for field in OUTCOMES])
 
@@ -322,6 +364,13 @@ def _variability(day):
 def _respondent_summary(day):
     groups = day.groupby("kode_responden_eda", sort=True)
     summary = groups.agg(n_catatan=("date", "size"), n_hari=("date", "nunique"))
+    # This object is only included after the HTTP caller authorizes individual
+    # detail. Keep the display code stable across filters; do not expose source
+    # IDs, names, full conditions, or profile submission answers.
+    for field in ("age", "gender", "province", "city", "occupation", "education"):
+        summary[field] = groups[field].first()
+    summary["first_date"] = groups["date"].min().dt.strftime("%Y-%m-%d")
+    summary["last_date"] = groups["date"].max().dt.strftime("%Y-%m-%d")
     for field in (*OUTCOMES, *DELTAS):
         summary[f"mean_{field}"] = groups[field].mean()
         summary[f"sd_{field}"] = groups[field].std()
@@ -330,6 +379,41 @@ def _respondent_summary(day):
     trend = day[["kode_responden_eda", "date", *OUTCOMES]].sort_values(["kode_responden_eda", "date"])
     return {"rows": _records(summary.reset_index()),
             "trend": _records(trend.assign(date=trend["date"].dt.strftime("%Y-%m-%d")))}
+
+
+def _quality_summary(day):
+    """Keep review flags distinct from missing measurements and unavailable fields.
+
+    The notebook deliberately retains outliers and flagged days in its main EDA.
+    A flag is a reason to review or a restriction for a particular analysis, not
+    a count of invalid rows to discard from every dashboard denominator.
+    """
+    flags = {flag: int(day[flag].sum()) for flag in QUALITY_FLAGS}
+    complete_sessions = sum(
+        int(day[list(targets)].notna().all(axis=1).sum())
+        for targets in (TARGETS[:2], TARGETS[2:])
+    )
+    statuses = {
+        "no_detected_issue": int((~day["flag_inconsistency"] & ~day["flag_outlier"]).sum()),
+        "inconsistency": int((day["flag_inconsistency"] & ~day["flag_outlier"]).sum()),
+        "outlier": int((~day["flag_inconsistency"] & day["flag_outlier"]).sum()),
+        "inconsistency_and_outlier": int((day["flag_inconsistency"] & day["flag_outlier"]).sum()),
+    }
+    return {
+        "grain": "respondent_date", "n_catatan": len(day), "flags": flags,
+        "retained_rows": len(day), "review_rows": flags["flag_needs_review"],
+        "quality_status_counts": statuses,
+        "complete_bp_sessions": complete_sessions, "total_bp_sessions": 2 * len(day),
+        "daily_target_complete": int(day[list(TARGETS)].notna().all(axis=1).sum()),
+        "missing_values": {field: int(day[field].isna().sum()) for field in (*TARGETS, *FEATURES)},
+        "unavailable_variables": ["stress", "sitting"],
+        "definitions": {
+            "review_rows": "Catatan tetap disimpan. Penanda review tidak berarti seluruh nilainya tidak valid; satu catatan dapat memiliki beberapa flag.",
+            "complete_bp_sessions": "Sesi dengan dua pembacaan sistolik dan dua pembacaan diastolik tersedia untuk rerata notebook, bukan penilaian klinis.",
+            "missing_values": "Nilai tidak tersedia setelah proyeksi analitik; konflik merokok hanya mengosongkan variabel merokok pada view EDA.",
+            "unavailable_variables": "Variabel yang tidak dikumpulkan pada formulir final; tidak dihitung sebagai kegagalan preprocessing.",
+        },
+    }
 
 
 def analytics_notebook(snapshot, query=None, *, include_respondents=False,
@@ -346,7 +430,7 @@ def analytics_notebook(snapshot, query=None, *, include_respondents=False,
     target_fields = TARGETS
     if session in ("Pagi", "Malam"):
         target_fields = TARGETS[:2] if session == "Pagi" else TARGETS[2:]
-    review_start = source_review_start if source_review_start is not None else REVIEW_PERIODS.get(snapshot.metadata.get("run_id"))
+    review_start = source_review_start if source_review_start is not None else _source_review_start(snapshot.metadata)
     if review_start is not None:
         review_start = pd.Timestamp(review_start).date().isoformat()
     return {
@@ -363,7 +447,5 @@ def analytics_notebook(snapshot, query=None, *, include_respondents=False,
         "lifestyle_associations": _lifestyle(day, med_levels, session),
         "correlations": _correlations(day),
         "sensitivity": _sensitivity(day, full, review_start, profile_available, medication_assumption),
-        "quality": {"grain": "respondent_date", "n_catatan": len(day),
-                    "flags": {flag: int(day[flag].sum()) for flag in QUALITY_FLAGS},
-                    "unavailable_variables": ["stress", "sitting"]},
+        "quality": _quality_summary(day),
     }

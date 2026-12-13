@@ -64,6 +64,29 @@ class NotebookBatch:
             "review_rows": sum(row["flag_needs_review"] for row in self.quality.values()),
         }
 
+    @property
+    def quality_summary(self):
+        """Aggregate import evidence, separate from the immutable batch manifest."""
+        dates = [day for _, day in self.days]
+        complete_sessions = sum(
+            all(row[f"{prefix}_{reading}"] is not None for reading in READINGS)
+            for row in self.days.values() for prefix in SESSIONS.values()
+        )
+        return {
+            "grain": "respondent_date", "retained_rows": len(self.days),
+            "review_rows": sum(row["flag_needs_review"] for row in self.quality.values()),
+            "flags": {flag: sum(row[flag] for row in self.quality.values()) for flag in QUALITY_FLAGS},
+            "total_bp_sessions": len(self.days) * len(SESSIONS),
+            "complete_bp_sessions": complete_sessions,
+            "min_date": min(dates).isoformat() if dates else None,
+            "max_date": max(dates).isoformat() if dates else None,
+            "source_verified_independently": self.source_verified_independently,
+            "message": (
+                "Flag kualitas berasal dari notebook dan dipertahankan. Review bukan jumlah seluruh baris tidak valid. "
+                "Kelayakan prediksi H+7 diperiksa terpisah berdasarkan histori, waktu pengiriman, dan model yang sesuai."
+            ),
+        }
+
 
 def _read(folder, name):
     try:

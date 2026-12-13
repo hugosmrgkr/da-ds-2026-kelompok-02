@@ -42,6 +42,7 @@ from .notebook_read import (
 )
 
 from .notebook_analytics import analytics_notebook
+from .prediction_h7 import prediction_eligibility_h7
 
 from .data_readiness import (
     build_readiness,
@@ -108,6 +109,7 @@ async def database_unavailable(request, exc):
     return JSONResponse(
         status_code=503,
         content={
+            'error_code': 'SERVICE_UNAVAILABLE',
             'detail': (
                 'Warehouse tidak dapat dibaca. '
                 'Periksa koneksi PostgreSQL dan skema; '
@@ -219,6 +221,12 @@ def configured_release(request: Request):
     return getattr(
         request.app.state, 'h7_release', None
     )
+
+
+def active_model_dir():
+    """Explicit demo release, separate from preserved historical artifacts."""
+    default = Path(__file__).resolve().parents[2] / 'models' / 'demo_cp4'
+    return Path(os.getenv('MODEL_DIR', str(default)))
 
 
 def actual_snapshot(db):
@@ -359,6 +367,7 @@ def actual_metadata(snapshot, release):
         'occupation': [],
         'education': [],
         'respondent_ids': [],
+        'prediction_eligibility': None,
         'cities_by_province': {},
         'sessions': [],
         'age_groups': [],
@@ -471,6 +480,9 @@ def actual_metadata(snapshot, release):
         'evaluation_h7': model_available,
         'export': True
     })
+
+    if model_available:
+        result['prediction_eligibility'] = prediction_eligibility_h7(snapshot, release)
 
     if not model_available:
         reasons = evaluation.get(
@@ -772,7 +784,7 @@ def baseline_metadata(
     state = db.get(SourceState, 1)
 
     result = load_experiment(
-        Path(os.getenv('MODEL_DIR', '/app/models'))
+        active_model_dir()
     )
 
     if result['available']:
@@ -817,7 +829,7 @@ def predict_baseline(
         )
 
     experiment = load_experiment(
-        Path(os.getenv('MODEL_DIR', '/app/models'))
+        active_model_dir()
     )
 
     if not experiment['available']:
@@ -872,7 +884,7 @@ def model_comparison(
 
     try:
         return ms.load_serving_metadata(
-            Path(os.getenv('MODEL_DIR', '/app/models'))
+            active_model_dir()
             / 'experiments',
             source_kind=state.source_kind,
             data_version=model_batch_version(state)
@@ -937,7 +949,7 @@ def predict_model(
 
     try:
         model, info = ms.load_serving_model(
-            Path(os.getenv('MODEL_DIR', '/app/models'))
+            active_model_dir()
             / 'experiments',
             source_kind=state.source_kind,
             data_version=model_batch_version(state)
