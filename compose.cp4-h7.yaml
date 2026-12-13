@@ -1,0 +1,21 @@
+services:
+  backend:
+    environment:
+      AUTH_MODE: "token"
+
+      VIEWER_TOKEN_SHA256: ${CP4_H7_VIEWER_HASH:?Viewer hash required}
+      ADMIN_TOKEN_SHA256: ${CP4_H7_ADMIN_HASH:?Admin hash required}
+
+      ALLOW_ACTUAL_DATA_VIEW: ${CP4_H7_ALLOW_ACTUAL:-false}
+
+      H7_RUN_DIR: /app/private-h7/run
+      H7_TRUSTED_ROOT: /app/private-h7
+      H7_MANIFEST_SHA256: ${CP4_H7_MANIFEST_HASH:?Manifest hash required}
+
+    volumes:
+      - type: bind
+        source: ${CP4_H7_PRIVATE_RUN_DIR:?Private run directory required}
+        target: /app/private-h7/run
+        read_only: true
+        bind:
+          create_host_path: false
