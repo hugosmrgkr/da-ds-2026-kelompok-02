@@ -26,6 +26,17 @@ PUBLIC_PATHS = {
     '/api/health'
 }
 
+# Explicit GET-only allowlist for the hosted synthetic demo.
+# New API endpoints remain protected until reviewed.
+PUBLIC_DEMO_READ_PATHS = frozenset({
+    '/api/meta',
+    '/api/analytics',
+    '/api/model/baseline',
+    '/api/model/comparison',
+    '/api/model/predict-baseline',
+    '/api/model/predict',
+})
+
 ADMIN_PREFIXES = (
     '/api/data/export/',
     '/api/quality',
@@ -57,6 +68,14 @@ def auth_mode():
     return os.getenv('AUTH_MODE', 'off').lower()
 
 
+def public_demo_enabled():
+    return (
+        app_env() in SECURE_ENVS
+        and auth_mode() == 'token'
+        and os.getenv('PUBLIC_DEMO_ACCESS', 'false').strip().lower() == 'true'
+    )
+
+
 def actual_view_allowed():
     """Memeriksa prasyarat konfigurasi akses data aktual.
 
@@ -71,6 +90,7 @@ def actual_view_allowed():
             'ALLOW_ACTUAL_DATA_VIEW', 'false'
         ).strip().lower() == 'true'
         and auth_mode() == 'token'
+        and not public_demo_enabled()
         and bool(HEX64.fullmatch(viewer))
         and bool(HEX64.fullmatch(admin))
         and not hmac.compare_digest(viewer, admin)
@@ -117,6 +137,9 @@ def validate_runtime_config():
         problems.append(
             'Token viewer dan admin tidak boleh sama'
         )
+
+    if public_demo_enabled() and os.getenv('ALLOW_ACTUAL_DATA_VIEW', 'false').strip().lower() != 'false':
+        problems.append('PUBLIC_DEMO_ACCESS mewajibkan ALLOW_ACTUAL_DATA_VIEW=false')
 
     database_url = os.getenv('DATABASE_URL', '')
 
@@ -310,6 +333,17 @@ async def security_middleware(request: Request, call_next):
                 )
             )
 
+    # Anonymous access is limited to known, read-only synthetic endpoints.
+    # A supplied invalid token is not treated as anonymous access.
+    if (
+        public_demo_enabled()
+        and request.method == 'GET'
+        and path in PUBLIC_DEMO_READ_PATHS
+        and 'authorization' not in request.headers
+    ):
+        request.state.role = 'public'
+        return _finish(await call_next(request))
+
     # Memeriksa autentikasi pada endpoint yang dilindungi.
     if (
         auth_mode() == 'token'
@@ -317,38 +351,29 @@ async def security_middleware(request: Request, call_next):
         and path.startswith('/api')
         and request.method != 'OPTIONS'
     ):
-        limit = int(
-            os.getenv('AUTH_FAIL_LIMIT_PER_MINUTE', '10')
-        )
-
-        if (
-            len(_fails[client]) >= limit
-            and _limited(_fails, client, limit)
-        ):
-            return _finish(
-                JSONResponse(
-                    content={
-                        'detail': (
-                            'Terlalu banyak percobaan '
-                            'autentikasi gagal.'
-                        )
-                    },
-                    status_code=429,
-                    headers={'Retry-After': '60'}
-                )
-            )
-
         role = role_for(request)
 
         if role is None:
-            _limited(_fails, client, limit + 1000)
+            limit = int(os.getenv('AUTH_FAIL_LIMIT_PER_MINUTE', '10'))
+            if 'authorization' in request.headers and _limited(_fails, client, limit):
+                return _finish(
+                    JSONResponse(
+                        content={'detail': 'Terlalu banyak percobaan autentikasi gagal.'},
+                        status_code=429,
+                        headers={'Retry-After': '60'}
+                    )
+                )
 
             return _finish(
                 access_error_response(auth_required())
             )
 
         # Endpoint administratif hanya dapat diakses admin.
-        if path.startswith(ADMIN_PREFIXES) and role != 'admin':
+        admin_required = path.startswith(ADMIN_PREFIXES) or (
+            public_demo_enabled()
+            and not (request.method == 'GET' and path in PUBLIC_DEMO_READ_PATHS)
+        )
+        if admin_required and role != 'admin':
             return _finish(
                 access_error_response(
                     AccessError(

@@ -175,6 +175,13 @@ def authorize_source(
 
     request.state.source_kind = kind
 
+    # Check the source and its participant IDs before any public or admin read.
+    if security.public_demo_enabled():
+        if kind != 'synthetic' or db.scalar(
+            select(exists().where(~Participant.respondent_id.startswith('SIM')))
+        ):
+            raise security.access_denied()
+
     if kind in (None, 'empty'):
         if any(
             db.scalar(select(exists().select_from(model)))
@@ -515,7 +522,13 @@ def metadata(
             configured_release(request)
         )
 
-    return metadata_payload(db)
+    result = metadata_payload(db)
+    if security.public_demo_enabled():
+        result.update(
+            access_mode='public_demo',
+            access_role=getattr(request.state, 'role', 'public'),
+        )
+    return result
 
 
 # ============================================================

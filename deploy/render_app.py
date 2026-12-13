@@ -46,6 +46,7 @@ def configure_environment():
         MODEL_DIR=str(ROOT / "models" / "demo_cp4"),
         TRUST_PROXY="false",
     )
+    os.environ.setdefault("PUBLIC_DEMO_ACCESS", "true")
     if not os.getenv("CORS_ORIGINS") and os.getenv("RENDER_EXTERNAL_URL"):
         os.environ["CORS_ORIGINS"] = os.environ["RENDER_EXTERNAL_URL"].rstrip("/")
 
@@ -60,14 +61,22 @@ def initialize_demo():
         db.execute(text("SELECT pg_advisory_xact_lock(73421031)"))
         connection = db.connection()
         Base.metadata.create_all(bind=connection)
-        if db.get(SourceState, 1) is not None:
-            return
+        state = db.get(SourceState, 1)
+        if state is not None and state.source_kind != "synthetic":
+            raise RuntimeError("Hosting hanya menerima database sintetis khusus demo.")
 
         inspector = inspect(connection)
         existing_notebook_tables = (
             table for table in notebook_metadata.tables.values() if inspector.has_table(table.name)
         )
-        for table in (*Base.metadata.tables.values(), *existing_notebook_tables):
+        for table in existing_notebook_tables:
+            if db.scalar(select(select(1).select_from(table).exists())):
+                raise RuntimeError("Hosting tidak menerima data notebook aktual.")
+
+        if state is not None:
+            return
+
+        for table in Base.metadata.tables.values():
             if db.scalar(select(select(1).select_from(table).exists())):
                 raise RuntimeError("Gunakan database Neon khusus demo yang masih kosong.")
 

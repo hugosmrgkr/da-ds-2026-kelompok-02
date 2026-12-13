@@ -6,7 +6,7 @@ export const setToken = value => { try { value ? window.sessionStorage.setItem(T
 // P2-06: token hanya disimpan di sessionStorage (hilang saat tab ditutup), tidak pernah di URL atau localStorage.
 const withAuth = (options = {}) => { const token = getToken(); return token ? { ...options, headers: { ...(options.headers || {}), Authorization: 'Bearer ' + token } } : options; };
 
-export async function api(path, options = {}) {
+export async function api(path, options = {}, {notifyUnauthorized = true} = {}) {
   const response = await fetch(PREFIX + path, withAuth(options));
   if (!response.ok) {
     let msg = `HTTP ${response.status}`;
@@ -17,7 +17,7 @@ export async function api(path, options = {}) {
     } catch (_) { /* no JSON error */ }
     const failure = new Error(msg); failure.status = response.status;
     failure.errorCode = body.error_code; failure.reasonCodes = body.reason_codes || [];
-    if (response.status === 401 && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') window.dispatchEvent(new Event('toba-auth-required'));
+    if (notifyUnauthorized && response.status === 401 && !options.signal?.aborted && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') window.dispatchEvent(new Event('toba-auth-required'));
     throw failure;
   }
   return response.json();

@@ -9,7 +9,7 @@ import Prediksi from './pages/PrediksiTekananDarah';
 import Evaluasi from './pages/EvaluasiModel';
 import Laporan from './pages/LaporanRingkasan';
 import KelolaData from './pages/KelolaData';
-import {api,queryString,setToken} from './lib/api';
+import {api,getToken,queryString,setToken} from './lib/api';
 import {reasonText} from './components/cp4/contracts';
 
 const pages=NAV.map(item=>item[0]);
@@ -20,11 +20,13 @@ export default function App(){
   const [meta,setMeta]=useState(null),[data,setData]=useState(null),[filters,setFilters]=useState({});
   const [authRequired,setAuthRequired]=useState(false),[tokenInput,setTokenInput]=useState('');
   const [accessDenied,setAccessDenied]=useState(false);
+  const [adminBusy,setAdminBusy]=useState(false),[adminError,setAdminError]=useState('');
   const [error,setError]=useState(''),[loading,setLoading]=useState(true),[revision,setRevision]=useState(0);
   const [model,setModel]=useState(null),[modelError,setModelError]=useState(''),[modelRevision,setModelRevision]=useState(0);
   const [modelLoading,setModelLoading]=useState(false);
   const [comparison,setComparison]=useState(null),[comparisonLoading,setComparisonLoading]=useState(false);
   const filterKey=JSON.stringify(filters);
+  const invalidDates=filters.start_date&&filters.end_date&&filters.start_date>filters.end_date;
   const baselinePage=['Prediksi Tekanan Darah','Evaluasi Model'].includes(page);
   const independent=baselinePage||page==='Kelola Data';
   const reload=()=>setRevision(value=>value+1);
@@ -42,16 +44,26 @@ export default function App(){
   useEffect(()=>{
     const controller=new AbortController();let active=true;
     setLoading(true);setError('');setAccessDenied(false);setData(null);
-    if(filters.start_date&&filters.end_date&&filters.start_date>filters.end_date){
+    if(invalidDates){
       setError('Tanggal mulai harus sebelum atau sama dengan tanggal sampai. Perbaiki filter tanggal.');setLoading(false);
       return ()=>{active=false;controller.abort()};
     }
     setMeta(null);
     (async()=>{
       try{
-        const next=await api('/meta',{signal:controller.signal});
+        const storedToken=getToken();
+        const options={signal:controller.signal};
+        let next;
+        try{
+          next=await api('/meta',options,{notifyUnauthorized:false});
+        }catch(err){
+          if(err.status!==401||!storedToken||!active||getToken()!==storedToken)throw err;
+          setToken('');
+          next=await api('/meta',options,{notifyUnauthorized:false});
+        }
         if(!active)return;
         setMeta(next);
+        setAuthRequired(false);
         if(next.access_restricted||next.warehouse_empty||next.capabilities?.analytics===false)return;
         const extra=next.source_kind==='actual'&&next.capabilities?.respondent_detail===true?{include_respondents:true}:{};
         const requestedFilters=JSON.parse(filterKey);
@@ -64,7 +76,7 @@ export default function App(){
       }finally{if(active)setLoading(false)}
     })();
     return ()=>{active=false;controller.abort()};
-  },[filterKey,revision]);
+  },[filterKey,invalidDates,revision]);
 
   useEffect(()=>{
     const controller=new AbortController();let active=true;
@@ -93,6 +105,38 @@ export default function App(){
     return ()=>{active=false;controller.abort()};
   },[context,revision,modelRevision,authRequired]);
 
+  const hybrid=meta?.access_mode==='public_demo';
+  const isAdmin=meta?.access_role==='admin';
+
+  async function loginAdmin(event){
+    event.preventDefault();
+    const candidate=tokenInput.trim();
+    if(!candidate||adminBusy)return;
+    setAdminBusy(true);setAdminError('');
+    try{
+      // Verify the token with the server BEFORE storing it in sessionStorage.
+      // Do not use the global 401 event for this isolated login attempt.
+      const response=await fetch('/api/meta',{
+        headers:{Authorization:'Bearer '+candidate},cache:'no-store'
+      });
+      if(response.status===429)throw new Error('Terlalu banyak percobaan. Coba lagi setelah satu menit.');
+      if(!response.ok)throw new Error(response.status===401||response.status===403?'Token admin tidak valid.':'Server belum dapat diakses (HTTP '+response.status+').');
+      const session=await response.json();
+      if(session.access_mode!=='public_demo'||session.access_role!=='admin')throw new Error('Token ini bukan token admin.');
+      setToken(candidate);setTokenInput('');setAuthRequired(false);
+      if(invalidDates)setFilters({});
+      reload();
+    }catch(err){setAdminError(err.message||'Login gagal.');}
+    finally{setAdminBusy(false);}
+  }
+
+  function leaveAdmin(){
+    setToken('');setTokenInput('');setAdminError('');setAuthRequired(false);
+    setMeta(null);setData(null);setModel(null);setComparison(null);
+    if(invalidDates)setFilters({});
+    reload();
+  }
+
   function current(){
     const props={data,meta,go,onFilter:crossFilter};
     switch(page){
@@ -108,7 +152,18 @@ export default function App(){
     }
   }
   let content;
-  if(authRequired)content=<Notice tone="warning"><form onSubmit={event=>{event.preventDefault();setToken(tokenInput.trim());setTokenInput('');setAuthRequired(false);setFilters({});reload()}}><strong>Masuk diperlukan.</strong> Tempel token akses dari pengelola. Token disimpan hanya pada tab ini.<label className="field"><span>Token akses</span><input type="password" autoComplete="off" aria-label="Token akses" value={tokenInput} onChange={event=>setTokenInput(event.target.value)}/></label><button className="button primary" type="submit" disabled={!tokenInput.trim()}>Masuk</button></form></Notice>;
+  if(authRequired)content=<Notice tone="warning"><form onSubmit={event=>{event.preventDefault();setToken(tokenInput.trim());setTokenInput('');setAuthRequired(false);setFilters({});reload()}}><strong>Masuk diperlukan.</strong> Tempel token akses dari pengelola. Token disimpan hanya pada tab ini.<label className="field"><span>Token akses</span><input type="password" autoComplete="off" aria-label="Token akses" value={tokenInput} onChange={event=>setTokenInput(event.target.value)}/></label><button className="button primary" type="submit" disabled={!tokenInput.trim()}>Masuk</button> <button type="button" className="button light" onClick={leaveAdmin}>Coba tanpa token</button></form></Notice>;
+  else if(hybrid&&page==='Kelola Data'&&!isAdmin)content=<Notice tone="warning">
+    <form onSubmit={loginAdmin}>
+      <strong>Akses admin diperlukan.</strong>
+      <label className="field">
+        <span>Token admin</span>
+        <input type="password" autoComplete="off" value={tokenInput} onChange={event=>setTokenInput(event.target.value)} disabled={adminBusy}/>
+      </label>
+      {adminError&&<p role="alert">{adminError}</p>}
+      <button className="button primary" type="submit" disabled={adminBusy||!tokenInput.trim()}>{adminBusy?'Memeriksa...':'Masuk admin'}</button>
+    </form>
+  </Notice>;
   else if(meta?.access_restricted)content=<Notice tone="warning">{meta.message||'Akses data dibatasi untuk akun ini.'}</Notice>;
   else if(meta?.warehouse_empty)content=<Empty message={meta.message}/>;
   else if(meta?.source_kind==='actual'&&meta?.capabilities?.analytics===false)content=<Notice tone="warning">{meta.message||'Provenance batch belum tersedia. Data belum dapat ditampilkan.'}</Notice>;
@@ -121,7 +176,13 @@ export default function App(){
     <Sidebar page={page} changePage={go} isOpen={menu} setOpen={setMenu}/>
     <main className="main-area" id="main-content">
       <Header page={page} meta={meta} setOpen={setMenu}/>
-      <div className="source-banner"><b>{!meta?'MEMUAT SUMBER':meta.warehouse_empty?'BELUM ADA DATA':meta.source_kind==='synthetic'?'DATA SINTETIS / SIMULASI':meta.source_kind==='actual'&&!meta.access_restricted?'DATA AKTUAL':'DATA TERBATAS'}</b><span>{meta?.message||'Menghubungkan dashboard ke warehouse.'}</span><button className="button light" type="button" onClick={reload} disabled={loading} title="Membaca ulang PostgreSQL; pemuatan data dilakukan lewat ETL manual.">Muat ulang data</button></div>
+      <div className="source-banner">
+        <b>{!meta?'MEMUAT SUMBER':meta.warehouse_empty?'BELUM ADA DATA':meta.source_kind==='synthetic'?'DATA SINTETIS / SIMULASI':meta.source_kind==='actual'&&!meta.access_restricted?'DATA AKTUAL':'DATA TERBATAS'}</b>
+        {hybrid&&<b>{isAdmin?'MODE ADMIN':'DEMO PUBLIK'}</b>}
+        <span>{meta?.message||'Menghubungkan dashboard ke warehouse.'}</span>
+        {hybrid&&<button type="button" className="button light" onClick={isAdmin?leaveAdmin:()=>go('Kelola Data')}>{isAdmin?'Keluar admin':'Login admin'}</button>}
+        <button className="button light" type="button" onClick={reload} disabled={loading} title="Membaca ulang PostgreSQL; pemuatan data dilakukan lewat ETL manual.">Muat ulang data</button>
+      </div>
       {meta&&!meta.warehouse_empty&&!meta.access_restricted&&!baselinePage&&<FilterBar meta={meta} filters={filters} setFilters={setFilters} loading={loading}/>}
       {baselinePage&&<Notice>{meta?.source_kind==='actual'?'Prediksi H+7 menggunakan tiga hari histori untuk empat nilai pada satu tanggal D+7.':'Halaman baseline mempertahankan eksperimen ML sintetis yang tersedia.'} Metrik berasal dari artefak eksperimen; filter analitik tidak menghitung ulang model.</Notice>}
       {error&&<Notice tone="error">Gagal membaca data: {error} {accessDenied&&<button className="link-button" onClick={()=>{setToken('');setMeta(null);setData(null);setAuthRequired(true);setError('')}}>Ganti token akses</button>} <button className="link-button" type="button" onClick={reload}>Coba baca ulang</button></Notice>}

@@ -623,3 +623,43 @@ test('CP4 manual ineligible selection survives same-context rerenders and resets
   assert.equal(renderer.root.findByProps({'aria-label':'ID prediksi model'}).props.value,'DEMO-002');
  }finally{await dispose()}
 });
+
+
+// Public demo access: verify admin credentials before revealing management.
+test('public demo opens without token and verifies admin login and logout',async()=>{
+  try{
+    await mount({metaData:{...meta,access_mode:'public_demo',access_role:'public'}});
+    assert.match(text(),/DEMO PUBLIK/);
+    assert.ok(requests.some(r=>r.url==='/api/meta'&&!r.authorization));
+    const originalFetch=global.fetch;
+    global.fetch=async(url,options={})=>{
+      const response=await originalFetch(url,options);
+      if(url==='/api/meta'&&options.headers?.Authorization==='Bearer tok-admin'){
+        return {...response,json:async()=>({...await response.json(),access_role:'admin'})};
+      }
+      if(url==='/api/meta'&&options.headers?.Authorization==='Bearer wrong-token'){
+        return {ok:false,status:401,json:async()=>({detail:'Autentikasi diperlukan.'})};
+      }
+      return response;
+    };
+    await act(async()=>button('Kelola Data').props.onClick());await settle();
+    assert.match(text(),/Akses admin diperlukan/);
+    assert.ok(!requests.some(r=>r.url==='/api/data-readiness'));
+    const input=()=>renderer.root.findByType('form').findByType('input');
+    const submit=async(value)=>{
+      await act(async()=>input().props.onChange({target:{value}}));
+      await act(async()=>renderer.root.findByType('form').props.onSubmit({preventDefault(){}}));
+      await settle();
+    };
+    await submit('wrong-token');
+    assert.match(text(),/Token admin tidak valid/);
+    assert.equal(window.sessionStorage.getItem('toba_access_token'),null);
+    await submit('tok-admin');
+    assert.match(text(),/MODE ADMIN/);
+    assert.equal(window.sessionStorage.getItem('toba_access_token'),'tok-admin');
+    assert.ok(requests.some(r=>r.url==='/api/data-readiness'&&r.authorization==='Bearer tok-admin'));
+    await act(async()=>button('Keluar admin').props.onClick());await settle();
+    assert.match(text(),/Akses admin diperlukan/);
+    assert.equal(window.sessionStorage.getItem('toba_access_token'),null);
+  }finally{await dispose();}
+});
