@@ -8,7 +8,7 @@ import fnmatch
 import re
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 FORBIDDEN_GLOBS = ['.env', '*/.env', '.env.*', '*/.env.*', '.venv/*', 'venv/*', 'node_modules/*', '*/node_modules/*', 'dist/*', '*/dist/*',
@@ -32,15 +32,48 @@ SKIP_DIRS = {'.git', 'node_modules', '.venv', 'venv', '__pycache__', 'dist', '.p
 
 def git_files():
     try:
-        out = subprocess.run(['git', 'ls-files'], cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+        out = subprocess.run(['git', 'ls-files', '--cached', '--others', '--exclude-standard'], cwd=ROOT,
+                             capture_output=True, text=True, check=True).stdout.splitlines()
         return out, True
     except (OSError, subprocess.CalledProcessError):
         return None, False
 
 
+def ignored_in_source_tree(path, patterns):
+    """Apply this project's root ignore rules when inspecting an extracted ZIP.
+
+    A private runtime can coexist with public source. In a Git checkout, tracked
+    files are always audited even if a later ignore rule would hide them.
+    """
+    ignored = False
+    parts = PurePosixPath(path).parts
+    for original in patterns:
+        rule = original.strip()
+        if not rule or rule.startswith('#'):
+            continue
+        negate = rule.startswith('!')
+        rule = rule.lstrip('!').lstrip('/')
+        directory = rule.endswith('/')
+        rule = rule.rstrip('/')
+        if '/' not in rule:
+            candidates = parts[:-1] if directory else parts
+            matches = any(fnmatch.fnmatchcase(part, rule) for part in candidates)
+        elif directory:
+            matches = any(fnmatch.fnmatchcase('/'.join(parts[:i]), rule) for i in range(1, len(parts)))
+        else:
+            matches = fnmatch.fnmatchcase(path, rule)
+            if rule.startswith('**/'):
+                matches = matches or fnmatch.fnmatchcase(path, rule[3:])
+        if matches:
+            ignored = not negate
+    return ignored
+
+
 def walk_files():
+    patterns = (ROOT / '.gitignore').read_text(encoding='utf-8').splitlines()
     return [str(p.relative_to(ROOT)).replace('\\', '/') for p in ROOT.rglob('*')
-            if p.is_file() and not (set(p.relative_to(ROOT).parts) & SKIP_DIRS)]
+            if p.is_file() and not (set(p.relative_to(ROOT).parts) & SKIP_DIRS)
+            and not ignored_in_source_tree(p.relative_to(ROOT).as_posix(), patterns)]
 
 
 def forbidden(path):
@@ -77,7 +110,7 @@ def audit():
 
 if __name__ == '__main__':
     result, is_git, count = audit()
-    print(f"Mode: {'git ls-files' if is_git else 'pohon berkas (tanpa git)'} | {count} berkas diperiksa")
+    print(f"Mode: {'tracked + untracked Git' if is_git else 'source tree dengan .gitignore (tanpa riwayat Git)'} | {count} berkas diperiksa")
     for level, message, path in result:
         print(f'[{level}] {message}: {path}')
     critical = [r for r in result if r[0] == 'KRITIS']

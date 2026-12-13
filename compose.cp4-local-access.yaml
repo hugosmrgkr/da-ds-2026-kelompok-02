@@ -1,0 +1,9 @@
+# Explicit local-only convenience mode. Never include in production/shared hosting.
+# The backend still validates the same configured admin token and all H7 checks.
+services:
+  frontend:
+    environment:
+      CP4_LOCAL_ADMIN_TOKEN: ${CP4_LOCAL_ADMIN_TOKEN:?Use start_main.ps1 -H7 -LocalAccess}
+      NGINX_ENVSUBST_FILTER: 'CP4_LOCAL_ADMIN_TOKEN'
+    volumes:
+      - ./frontend/nginx.local-access.conf.template:/etc/nginx/templates/default.conf.template:ro

@@ -1,0 +1,25 @@
+# Rendered inside the local frontend container only; never served as static content.
+map $http_origin $local_request_origin {
+    "" "$scheme://$http_host";
+    default $http_origin;
+}
+server {
+    listen 80;
+    server_name localhost 127.0.0.1;
+    root /usr/share/nginx/html;
+    index index.html;
+    client_max_body_size 15m;
+    # Reject DNS rebinding and cross-origin browser requests. Compose publishes only 127.0.0.1.
+    if ($host !~ ^(localhost|127\.0\.0\.1)$) { return 403; }
+    location /api/ {
+        if ($local_request_origin != "$scheme://$http_host") { return 403; }
+        if ($http_sec_fetch_site ~* "^(cross-site|same-site)$") { return 403; }
+        proxy_pass http://backend:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Authorization "Bearer ${CP4_LOCAL_ADMIN_TOKEN}";
+        proxy_read_timeout 120s;
+    }
+    location /health { proxy_pass http://backend:8000/health; }
+    location / { try_files $uri $uri/ /index.html; }
+}

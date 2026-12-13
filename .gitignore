@@ -68,3 +68,11 @@ status_modeling.json
 !models/experiments/linear_regression_synthetic.joblib
 !models/releases/synthetic-protocol-v1/model.joblib
 !models/tuning_week10/selected_model.joblib
+!models/demo_cp4/linear_regression_synthetic.joblib
+!models/demo_cp4/experiments/linear_regression_synthetic.joblib
+
+# Local verification artifacts and packaged copies
+frontend/test-results/
+frontend/playwright-report/
+reports/cp4_runtime/
+*.zip
