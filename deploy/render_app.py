@@ -1,4 +1,4 @@
-"""Single-service Render entry point for the synthetic CP4 demo."""
+"""Single-service Render entry point for the public CP4 dashboard."""
 
 import os
 from contextlib import asynccontextmanager
@@ -47,6 +47,7 @@ def configure_environment():
         TRUST_PROXY="false",
     )
     os.environ.setdefault("PUBLIC_DEMO_ACCESS", "true")
+    os.environ.setdefault("PUBLIC_CP4_ENABLED", "true")
     if not os.getenv("CORS_ORIGINS") and os.getenv("RENDER_EXTERNAL_URL"):
         os.environ["CORS_ORIGINS"] = os.environ["RENDER_EXTERNAL_URL"].rstrip("/")
 
@@ -102,6 +103,7 @@ def create_app():
     from backend.app import security
     from backend.app.db import engine
     from backend.app.main import app
+    from backend.app.public_release import FIXTURE_PATH, FIXTURE_SHA256, load_release
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -109,6 +111,18 @@ def create_app():
         to_thread.current_default_thread_limiter().total_tokens = 4
         try:
             await to_thread.run_sync(initialize_demo)
+            if security.public_cp4_enabled():
+                path = os.getenv("PUBLIC_CP4_RELEASE_PATH")
+                pin = os.getenv("PUBLIC_CP4_RELEASE_SHA256", "")
+                fixture = os.getenv("PUBLIC_CP4_FIXTURE", "").lower() == "true"
+                if fixture and (path or pin or os.getenv("RENDER") == "true"):
+                    release, failure = None, "RELEASE_INVALID"
+                elif fixture:
+                    release, failure = load_release(FIXTURE_PATH, FIXTURE_SHA256, fixture=True)
+                else:
+                    release, failure = load_release(Path(path) if path else None, pin)
+                _app.state.public_release = release
+                _app.state.public_release_error = failure
             yield
         finally:
             engine.dispose()

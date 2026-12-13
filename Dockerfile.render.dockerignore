@@ -8,6 +8,7 @@
 !backend/app/**/*.py
 !deploy/
 !deploy/render_app.py
+!deploy/public_cp4_fixture.json
 !frontend/
 !frontend/package.json
 !frontend/package-lock.json

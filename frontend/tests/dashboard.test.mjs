@@ -634,11 +634,15 @@ test('public demo opens without token and verifies admin login and logout',async
     const originalFetch=global.fetch;
     global.fetch=async(url,options={})=>{
       const response=await originalFetch(url,options);
+      if(url==='/api/admin/session'){
+        const bearer=options.headers?.Authorization;
+        if(bearer==='Bearer tok-admin')return {ok:true,status:200,json:async()=>({access_role:'admin'})};
+        if(bearer==='Bearer tok-viewer')return {ok:false,status:403,json:async()=>({detail:'Akses dibatasi.'})};
+        if(bearer==='Bearer over-limit')return {ok:false,status:429,json:async()=>({detail:'Coba lagi.'})};
+        return {ok:false,status:401,json:async()=>({detail:'Autentikasi diperlukan.'})};
+      }
       if(url==='/api/meta'&&options.headers?.Authorization==='Bearer tok-admin'){
         return {...response,json:async()=>({...await response.json(),access_role:'admin'})};
-      }
-      if(url==='/api/meta'&&options.headers?.Authorization==='Bearer wrong-token'){
-        return {ok:false,status:401,json:async()=>({detail:'Autentikasi diperlukan.'})};
       }
       return response;
     };
@@ -653,6 +657,11 @@ test('public demo opens without token and verifies admin login and logout',async
     };
     await submit('wrong-token');
     assert.match(text(),/Token admin tidak valid/);
+    assert.equal(window.sessionStorage.getItem('toba_access_token'),null);
+    await submit('tok-viewer');
+    assert.match(text(),/Token ini tidak memiliki izin admin/);
+    await submit('over-limit');
+    assert.match(text(),/Terlalu banyak percobaan/);
     assert.equal(window.sessionStorage.getItem('toba_access_token'),null);
     await submit('tok-admin');
     assert.match(text(),/MODE ADMIN/);

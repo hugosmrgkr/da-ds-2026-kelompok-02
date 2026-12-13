@@ -7,6 +7,32 @@ import {api,fmt,whole,dateID,timeWIB,colorFor} from '../../lib/api';
 import {TARGETS,labelOf,reasonText,validateH7} from './contracts';
 import {sortId} from './RiskCharts';
 
+function H7Values({result,illustration=false}){
+ return <Card title={(illustration?'Keluaran ilustrasi · ':'Hasil prediksi · ')+dateID(result.target_date)}>
+  <div aria-live="polite" className="prediction-result h7-result">
+   <span>{illustration?'Empat nilai ilustrasi pada ':'Empat nilai prediksi pada '}{dateID(result.target_date)}</span>
+   <div className="h7-values">{TARGETS.map(field=><div key={field}><span>{labelOf(field)}</span><strong className="prediction-number">{fmt(result.prediction[field],2)} <small>mmHg</small></strong></div>)}</div>
+   {!illustration&&<>
+    <div className="h7-categories">{['Pagi','Malam'].map(session=>{const category=result.category?.[session];return <div key={session}><b>{session}</b><span className="h7-category" style={{borderColor:colorFor(category?.label),color:colorFor(category?.label)}}>{category?.label||'Kategori belum tersedia'}</span>{category?.isolated_systolic===true&&<small>Penanda sistolik terisolasi</small>}{category?.low_value===true&&<small>Penanda nilai rendah</small>}</div>})}</div>
+    <small>Kategori mengikuti referensi backend sebelum pembulatan. Usia di bawah 18 tahun atau usia belum tersedia tidak diberi kategori dewasa.</small>
+   </>}
+  </div>
+ </Card>;
+}
+
+export function H7PublicDemo({demo}){
+ const [show,setShow]=useState(false);
+ return <>
+  <Notice tone="warning"><strong>Ilustrasi sintetis dengan keluaran yang sudah disiapkan.</strong> Contoh ini tidak menjalankan model penelitian dan tidak memakai riwayat responden. Hasil tidak digunakan untuk diagnosis.</Notice>
+  <Card title="Riwayat kasus fiktif" icon={Target}>
+   <MiniTable rows={demo.history_daily.map(row=>({...row,date:dateID(row.date)}))} columns={[['date','Tanggal'],...TARGETS.map(field=>[field,labelOf(field)+' (mmHg)'])]}/>
+   <p>D−2, D−1 dan D menghasilkan satu titik ilustrasi pada {dateID(demo.target_date)} (D+7).</p>
+   <button type="button" className="button primary" onClick={()=>setShow(value=>!value)}>{show?'Sembunyikan ilustrasi H+7':'Lihat ilustrasi H+7'}</button>
+  </Card>
+  {show&&<><H7Values result={demo} illustration/><H7PredictionCharts result={demo} illustration/></>}
+ </>;
+}
+
 export default function H7Prediction({meta,model,modelLoading,contextVersion}){
  const [rid,setRid]=useState(''),[origin,setOrigin]=useState(''),[result,setResult]=useState(null),[error,setError]=useState(null),[loading,setLoading]=useState(false);
  const request=useRef(null),sequence=useRef(0),previousContext=useRef(null);
@@ -67,11 +93,7 @@ export default function H7Prediction({meta,model,modelLoading,contextVersion}){
    </Card>
   </div>
   {checks.length>0&&<Card title="Pemeriksaan seluruh responden (tanggal acuan terbaru)" className="h7-checks"><p className="sample-note">Semua responden dapat diperiksa di sini. Daftar ini bukan hasil prediksi.</p><details className="risk-details"><summary>Lihat status dan tanggal bermasalah untuk seluruh responden ({whole(checks.length)})</summary><MiniTable rows={[...checks].sort((a,b)=>sortId(a.respondent_id,b.respondent_id)).map(check=>({id:check.respondent_id,status:check.eligible?'Layak H+7':'Belum layak H+7',reason:check.eligible?'Memenuhi syarat':check.reason_codes?.map(reasonText).join(' '),dates:check.history_issues?.map(item=>dateID(item.date)).join(', ')||'–'}))} columns={[["id","Responden"],["status","Status"],["reason","Alasan"],["dates","Tanggal perlu ditinjau"]]} pageSize={20}/></details><Explainer>Perbaiki waktu pada sumber hanya setelah konfirmasi dengan catatan asli. Setelah itu, jalankan preprocessing dan modeling ulang lalu impor batch baru. Jangan sekadar menghapus flag.</Explainer></Card>}
-  {result&&<Card title={'Hasil prediksi · '+dateID(result.target_date)}>    <div aria-live="polite">{result&&<div className="prediction-result h7-result"><span>Empat nilai prediksi pada {dateID(result.target_date)}</span><div className="h7-values">{TARGETS.map(field=><div key={field}><span>{labelOf(field)}</span><strong className="prediction-number">{fmt(result.prediction[field],2)} <small>mmHg</small></strong></div>)}</div>
-     <div className="h7-categories">{['Pagi','Malam'].map(session=>{const category=result.category?.[session];return <div key={session}><b>{session}</b><span className="h7-category" style={{borderColor:colorFor(category?.label),color:colorFor(category?.label)}}>{category?.label||'Kategori belum tersedia'}</span>{category?.isolated_systolic===true&&<small>Penanda sistolik terisolasi</small>}{category?.low_value===true&&<small>Penanda nilai rendah</small>}</div>})}</div>
-     <small>Kategori mengikuti referensi backend sebelum pembulatan. Usia di bawah 18 tahun atau usia belum tersedia tidak diberi kategori dewasa.</small>
-    </div>}</div>
-</Card>}
+  {result&&<H7Values result={result}/>}
   {result&&<>
    <H7PredictionCharts result={result}/>
    <Card title="Perubahan yang diprediksi dan pengamatan target">

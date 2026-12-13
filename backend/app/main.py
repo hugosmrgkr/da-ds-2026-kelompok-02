@@ -26,6 +26,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from .db import Base, engine, SessionLocal, get_db
 from .models import SourceState, Participant, DailyBehavior, BPSession
 from . import security
+from .public_release import router as public_release_router
 
 from .analytics_v2 import (
     analytics,
@@ -98,6 +99,17 @@ app.add_middleware(
 )
 
 app.middleware('http')(security.security_middleware)
+app.include_router(public_release_router)
+
+
+@app.get('/api/admin/session')
+def admin_session(request: Request):
+    role = getattr(request.state, 'role', None)
+    if role is None:
+        raise security.auth_required()
+    if role != 'admin':
+        raise security.access_denied()
+    return {'access_role': role}
 
 
 # ============================================================
@@ -513,9 +525,13 @@ def actual_metadata(snapshot, release):
 @app.get('/api/meta')
 def metadata(
     request: Request,
-    kind: str = Depends(authorize_source),
     db: Session = Depends(get_db)
 ):
+    role = getattr(request.state, 'role', 'public')
+    if security.public_cp4_enabled() and role != 'admin':
+        return {'access_mode': 'public_demo', 'access_role': role, 'dashboard_mode': 'public_cp4'}
+
+    kind = authorize_source(request, db)
     if kind == 'actual':
         return actual_metadata(
             actual_snapshot(db),
@@ -526,7 +542,8 @@ def metadata(
     if security.public_demo_enabled():
         result.update(
             access_mode='public_demo',
-            access_role=getattr(request.state, 'role', 'public'),
+            access_role=role,
+            dashboard_mode='public_cp4' if security.public_cp4_enabled() else 'synthetic_demo',
         )
     return result
 

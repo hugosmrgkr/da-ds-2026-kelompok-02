@@ -36,8 +36,15 @@ PUBLIC_DEMO_READ_PATHS = frozenset({
     '/api/model/predict-baseline',
     '/api/model/predict',
 })
+PUBLIC_CP4_READ_PATHS = frozenset({
+    '/api/public/v1/meta',
+    '/api/public/v1/eda',
+    '/api/public/v1/evaluation-h7',
+    '/api/public/v1/demo-h7',
+})
 
 ADMIN_PREFIXES = (
+    '/api/admin/session',
     '/api/data/export/',
     '/api/quality',
     '/api/data-readiness'
@@ -74,6 +81,10 @@ def public_demo_enabled():
         and auth_mode() == 'token'
         and os.getenv('PUBLIC_DEMO_ACCESS', 'false').strip().lower() == 'true'
     )
+
+
+def public_cp4_enabled():
+    return public_demo_enabled() and os.getenv('PUBLIC_CP4_ENABLED', '').lower() == 'true'
 
 
 def actual_view_allowed():
@@ -311,6 +322,8 @@ def reset_state():
 async def security_middleware(request: Request, call_next):
     path = request.url.path
     client = _client(request)
+    public_paths = PUBLIC_CP4_READ_PATHS | {'/api/meta'} if public_cp4_enabled() else PUBLIC_DEMO_READ_PATHS
+    public_read = request.method == 'GET' and path in public_paths
 
     # Membatasi jumlah permintaan API.
     if path.startswith('/api') or path in PUBLIC_PATHS:
@@ -337,8 +350,7 @@ async def security_middleware(request: Request, call_next):
     # A supplied invalid token is not treated as anonymous access.
     if (
         public_demo_enabled()
-        and request.method == 'GET'
-        and path in PUBLIC_DEMO_READ_PATHS
+        and public_read
         and 'authorization' not in request.headers
     ):
         request.state.role = 'public'
@@ -371,7 +383,7 @@ async def security_middleware(request: Request, call_next):
         # Endpoint administratif hanya dapat diakses admin.
         admin_required = path.startswith(ADMIN_PREFIXES) or (
             public_demo_enabled()
-            and not (request.method == 'GET' and path in PUBLIC_DEMO_READ_PATHS)
+            and not public_read
         )
         if admin_required and role != 'admin':
             return _finish(

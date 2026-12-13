@@ -4,10 +4,10 @@ const TOKEN_KEY = 'toba_access_token';
 export const getToken = () => { try { return window.sessionStorage.getItem(TOKEN_KEY) || ''; } catch (_) { return ''; } };
 export const setToken = value => { try { value ? window.sessionStorage.setItem(TOKEN_KEY, value) : window.sessionStorage.removeItem(TOKEN_KEY); } catch (_) { /* storage diblokir */ } };
 // P2-06: token hanya disimpan di sessionStorage (hilang saat tab ditutup), tidak pernah di URL atau localStorage.
-const withAuth = (options = {}) => { const token = getToken(); return token ? { ...options, headers: { ...(options.headers || {}), Authorization: 'Bearer ' + token } } : options; };
+const withAuth = (options = {}, token = getToken()) => token ? { ...options, headers: { ...(options.headers || {}), Authorization: 'Bearer ' + token } } : options;
 
-export async function api(path, options = {}, {notifyUnauthorized = true} = {}) {
-  const response = await fetch(PREFIX + path, withAuth(options));
+export async function api(path, options = {}, {notifyUnauthorized = true, token} = {}) {
+  const response = await fetch(PREFIX + path, withAuth(options, token));
   if (!response.ok) {
     let msg = `HTTP ${response.status}`;
     let body = {};

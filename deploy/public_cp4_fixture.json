@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "release_id": "cp4-fixture-1",
+  "source_kind": "synthetic_fixture",
+  "provenance": "fictional-aggregate-fixture",
+  "period": {"start": "2025-01-01", "end": "2025-01-03"},
+  "eda": {
+    "summary": {
+      "n_responden": 8, "n_catatan": 24, "n_tanggal": 3, "n_complete_bp_records": 24,
+      "morning_sbp_avg": 120, "morning_dbp_avg": 76, "evening_sbp_avg": 124, "evening_dbp_avg": 79,
+      "daily_sbp": 122, "daily_dbp": 77.5
+    },
+    "daily_trend": [
+      {"date": "2025-01-01", "n_responden": 8, "n_catatan": 8, "morning_sbp_avg": 119, "morning_dbp_avg": 75, "evening_sbp_avg": 123, "evening_dbp_avg": 78, "daily_sbp": 121, "daily_dbp": 76.5},
+      {"date": "2025-01-02", "n_responden": 8, "n_catatan": 8, "morning_sbp_avg": 120, "morning_dbp_avg": 76, "evening_sbp_avg": 124, "evening_dbp_avg": 79, "daily_sbp": 122, "daily_dbp": 77.5},
+      {"date": "2025-01-03", "n_responden": 8, "n_catatan": 8, "morning_sbp_avg": 121, "morning_dbp_avg": 77, "evening_sbp_avg": 125, "evening_dbp_avg": 80, "daily_sbp": 123, "daily_dbp": 78.5}
+    ],
+    "correlations": [
+      {"variabel": "sleep_minutes", "outcome": "daily_sbp", "n_responden": 8, "n_catatan_pasangan": 24, "pearson_pooled": -0.2, "pearson_dalam_responden": -0.1}
+    ]
+  },
+  "evaluation_h7": {
+    "run_id": "fixture-model-1",
+    "best_ml_validation": "Ridge alpha=100 | BP historis",
+    "best_overall_validation": "Ridge alpha=100 | BP historis",
+    "validation_ranking": [
+      {"model": "Ridge alpha=100 | BP historis", "macro_mae_mmhg": 4.2, "macro_rmse_mmhg": 5.4, "macro_r2": 0.65},
+      {"model": "Mean3", "macro_mae_mmhg": 4.8, "macro_rmse_mmhg": 6.1, "macro_r2": 0.57}
+    ],
+    "test_summary": [
+      {"model": "Mean3", "macro_mae_mmhg": 3.1, "macro_rmse_mmhg": 4.5, "macro_r2": 0.72},
+      {"model": "Ridge alpha=100 | BP historis", "macro_mae_mmhg": 3.4, "macro_rmse_mmhg": 4.7, "macro_r2": 0.71}
+    ],
+    "validation_period": {"start": "2025-01-01", "end": "2025-01-01"},
+    "test_period": {"start": "2025-01-03", "end": "2025-01-03"},
+    "validation_respondents": 8, "validation_pairs": 8,
+    "test_respondents": 8, "test_pairs": 8, "test_target_records": 8
+  }
+}
