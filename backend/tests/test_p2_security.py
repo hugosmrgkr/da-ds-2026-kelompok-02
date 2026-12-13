@@ -599,9 +599,7 @@ def test_cp4_authorized_actual_does_not_fall_back_to_legacy(
     actual_fixture,
     monkeypatch
 ):
-    monkeypatch.setenv(
-        'AUTH_MODE', 'token'
-    )
+    monkeypatch.setenv("AUTH_MODE", "token")
 
     for path in ACTUAL_PATHS:
         response = actual_fixture.get(
@@ -609,24 +607,27 @@ def test_cp4_authorized_actual_does_not_fall_back_to_legacy(
             headers=auth(ADMIN)
         )
 
-        if path in (
-            '/api/model/baseline',
-            '/api/model/comparison'
-        ):
-            assert response.status_code == 200
+        if path.startswith("/api/data/export/"):
+            assert response.status_code == 409
 
-            assert (
-                response.json()['available']
-                is False
+            assert response.json()["error_code"] in (
+                "PROVENANCE_UNAVAILABLE",
+                "INVALID_SNAPSHOT",
+                "BATCH_MISMATCH"
             )
 
-        else:
+        elif path.startswith("/api/model/predict"):
             assert_access_error(
                 response,
                 409,
-                'CP4_INTEGRATION_PENDING'
+                "SOURCE_NOT_SYNTHETIC"
             )
 
+        else:
+            assert response.status_code == 200
+            assert response.json()["available"] is False
+
+        assert "PRIVATE-FIXTURE" not in response.text
 
 # ------------------------------------------------------------
 # Otorisasi dilakukan sebelum validasi parameter sensitif.
