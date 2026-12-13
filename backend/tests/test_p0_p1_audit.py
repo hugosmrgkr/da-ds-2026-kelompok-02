@@ -62,11 +62,25 @@ def test_private_paths_cannot_be_accidentally_added_to_git():
         assert subprocess.run(['git','check-ignore','--no-index','-q',path],cwd=ROOT).returncode==0,path
 
 
-def test_public_metadata_does_not_disclose_actual_source_name(loaded,warehouse_engine):
+def test_public_metadata_does_not_disclose_actual_source_name(
+    loaded, warehouse_engine, monkeypatch
+):
+    monkeypatch.setenv('AUTH_MODE', 'off')
+    monkeypatch.setenv('ALLOW_ACTUAL_DATA_VIEW', 'true')
+
     with Session(warehouse_engine) as db:
-        state=db.get(SourceState,1);state.source_kind='actual';state.source_name='PRIVATE-NAME-SECRET.csv';db.commit()
-    response=loaded.get('/api/meta');assert response.status_code==200
+        state = db.get(SourceState, 1)
+        state.source_kind = 'actual'
+        state.source_name = 'PRIVATE-NAME-SECRET.csv'
+        db.commit()
+
+    response = loaded.get('/api/meta')
+
+    assert response.status_code == 401
+    assert response.json()['error_code'] == 'AUTH_REQUIRED'
     assert 'PRIVATE-NAME-SECRET' not in response.text
+    assert set(response.json()) == {'detail', 'error_code'}
+    assert response.headers['cache-control'] == 'no-store'
 
 
 def test_csv_formula_text_is_escaped(loaded,warehouse_engine):

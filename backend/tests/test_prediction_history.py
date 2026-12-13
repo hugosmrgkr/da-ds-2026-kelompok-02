@@ -39,9 +39,26 @@ def test_api_history_uses_selected_origin_and_same_id(loaded, prepared):
     assert 'prediction_daily' not in body and 'predicted_dbp' not in body
 
 
-def test_actual_source_does_not_expose_history(loaded, warehouse_engine):
+def test_actual_source_does_not_expose_history(
+    loaded, warehouse_engine, monkeypatch
+):
+    monkeypatch.setenv('AUTH_MODE', 'off')
+    monkeypatch.setenv('ALLOW_ACTUAL_DATA_VIEW', 'true')
+
     with Session(warehouse_engine) as db:
         db.get(SourceState, 1).source_kind = 'actual'
         db.commit()
-    response = loaded.get('/api/model/predict', params={'respondent_id': 'SIM001'})
-    assert response.status_code == 409 and 'history_daily' not in response.json()
+
+    response = loaded.get(
+        '/api/model/predict',
+        params={'respondent_id': 'SIM001'}
+    )
+
+    assert response.status_code == 401
+
+    payload = response.json()
+
+    assert payload['error_code'] == 'AUTH_REQUIRED'
+    assert 'history_daily' not in payload
+    assert 'prediction_mmHg' not in payload
+    assert set(payload) == {'detail', 'error_code'}
