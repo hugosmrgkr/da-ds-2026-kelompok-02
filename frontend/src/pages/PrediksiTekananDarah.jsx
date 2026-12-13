@@ -4,8 +4,14 @@ import {Card,Notice,Loading} from '../components/Common';
 import {api,fmt,dateID} from '../lib/api';
 import {Explainer} from '../components/page-shared/Analysis';
 import PredictionCharts from '../components/prediction/PredictionCharts';
+import H7Prediction from '../components/cp4/H7Prediction';
 
-export default function Prediksi({meta,model,modelLoading}){
+export default function Prediksi(props){
+ if(props.meta?.source_kind==='actual')return <H7Prediction {...props}/>;
+ return <SyntheticPrediction {...props}/>;
+}
+
+function SyntheticPrediction({meta,model,modelLoading}){
  const [rid,setRid]=useState(''),[result,setResult]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false);
  const [asof,setAsof]=useState('');
  const request=useRef(null),sequence=useRef(0);

@@ -2,6 +2,7 @@ import React from 'react';
 import {Card,Empty,PlotlyChart} from '../Common';
 import {Explainer} from '../page-shared/Analysis';
 import {dateID,fmt} from '../../lib/api';
+import {historyH7} from '../cp4/contracts';
 
 // Defensive presentation only: dates after origin must never be drawn as history.
 export function historyForChart(result){
@@ -38,5 +39,28 @@ export default function PredictionCharts({result}){
     :<Empty message="Estimasi valid belum tersedia; tidak ada angka pengganti."/>}
    <Explainer>Model menghasilkan satu rerata untuk seluruh rentang. Baseline naif memakai rerata SBP tujuh hari histori sebagai pembanding estimasi. Tidak ada prediksi DBP, nilai harian masa depan atau interval keyakinan yang dihitung.</Explainer>
   </Card>
+ </div>;
+}
+
+
+export function H7PredictionCharts({result}){
+ const rows=historyH7(result);
+ return <div className="page-grid two prediction-charts">
+  {['Pagi','Malam'].map((session,index)=>{
+   const prefix=index?'evening':'morning';
+   const series=[['sbp','SBP','#2789ed'],['dbp','DBP','#173b65']];
+   const traces=series.flatMap(([measure,label,color])=>{
+    const field=prefix+'_'+measure+'_avg';
+    const history={type:'scatter',mode:'lines+markers',name:label+' pengamatan',x:rows.map(row=>row.date),y:rows.map(row=>Number.isFinite(row[field])?row[field]:null),connectgaps:false,line:{color,width:2},marker:{color,size:6},hovertemplate:'%{x}<br>'+label+' pengamatan: %{y:.2f} mmHg<extra></extra>'};
+    const forecast={type:'scatter',mode:'markers',name:label+' prediksi H+7',x:[result.target_date],y:[result.prediction[field]],marker:{color,size:12,symbol:'diamond-open',line:{width:2}},hovertemplate:'%{x}<br>'+label+' prediksi: %{y:.2f} mmHg<extra></extra>'};
+    const observed=result.actual_at_target?.[field];
+    return [history,forecast,...(Number.isFinite(observed)?[{type:'scatter',mode:'markers',name:label+' aktual D+7',x:[result.target_date],y:[observed],marker:{color,size:10,symbol:'circle'},hovertemplate:'%{x}<br>'+label+' aktual D+7: %{y:.2f} mmHg<extra></extra>'}]:[])];
+   });
+   return <Card key={session} title={'Histori dan titik H+7 — '+session}>
+    <p className="sample-note">Origin {dateID(result.origin_date)} · target {dateID(result.target_date)} · mmHg</p>
+    <PlotlyChart data={traces} height={350} layout={{xaxis:{title:'Tanggal',type:'date',tickformat:'%d %b'},yaxis:{title:'Tekanan darah (mmHg)'},legend:{orientation:'h',y:-.28,x:0},margin:{l:58,r:18,t:18,b:110}}}/>
+    <Explainer>Garis hanya menyambungkan histori yang diamati. Simbol berlian adalah prediksi pada D+7; tidak ada interpolasi H+1 sampai H+6.{rows.length===0?' Riwayat belum disertakan pada respons.':''}</Explainer>
+   </Card>;
+  })}
  </div>;
 }

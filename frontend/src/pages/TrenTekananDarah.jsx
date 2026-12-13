@@ -1,10 +1,17 @@
+import {NotebookTrends} from '../components/cp4/NotebookPages';
+import {isActual} from '../components/cp4/contracts';
 import React,{useState} from 'react';
 import {Card,Notice,MiniTable,Empty} from '../components/Common';
 import {SessionPressureLines,SessionBox,SessionHeatmap} from '../components/Visuals';
 import {fmt,whole} from '../lib/api';
 import {ChartCard,Explainer} from '../components/page-shared/Analysis';
 
-export default function Tren({data,onFilter,filters={}}){
+export default function Tren(props){
+ if(isActual(props.data)||props.meta?.source_kind==='actual')return <NotebookTrends {...props}/>;
+ return <LegacyTren {...props}/>;
+}
+
+function LegacyTren({data,onFilter,filters={}}){
  const [localId,setLocalId]=useState('');
  const rid=onFilter?(filters.respondent_id||''):localId;
  if(!data||!data.session_rows.length)return <Empty message={data?.message}/>;

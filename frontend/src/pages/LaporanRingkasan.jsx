@@ -1,3 +1,5 @@
+import {NotebookReport} from '../components/cp4/NotebookPages';
+import {isActual} from '../components/cp4/contracts';
 import React from 'react';
 import {ArrowRight} from 'lucide-react';
 import {Notice,Empty} from '../components/Common';
@@ -6,7 +8,12 @@ import {fmt,whole} from '../lib/api';
 import {ChartCard} from '../components/page-shared/Analysis';
 import QualityOverview from '../components/research-summary/QualityOverview';
 
-export default function Laporan({data,go}){
+export default function Laporan(props){
+ if(isActual(props.data)||props.meta?.source_kind==='actual')return <NotebookReport {...props}/>;
+ return <LegacyLaporan {...props}/>;
+}
+
+function LegacyLaporan({data,go}){
  if(!data||data.empty||data.kpis.sessions===0)return <Empty message={data?.message}/>;
  const k=data.kpis,q=data.filtered_quality;
  const pagi=data.session_stats.find(row=>row.session==='Pagi'),malam=data.session_stats.find(row=>row.session==='Malam');

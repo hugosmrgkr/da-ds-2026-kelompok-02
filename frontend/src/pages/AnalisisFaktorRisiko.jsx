@@ -1,3 +1,5 @@
+import {NotebookRisk} from '../components/cp4/NotebookPages';
+import {isActual} from '../components/cp4/contracts';
 
 import React from 'react';
 import {
@@ -104,7 +106,12 @@ function RiskDataQuality({ quality }) {
 }
 
 // Halaman utama Analisis Faktor Risiko
-export default function FaktorRisiko({ data, onFilter }) {
+export default function FaktorRisiko(props){
+ if(isActual(props.data)||props.meta?.source_kind==='actual')return <NotebookRisk {...props}/>;
+ return <LegacyFaktorRisiko {...props}/>;
+}
+
+function LegacyFaktorRisiko({ data, onFilter }){
   if (!data || data.empty || data.kpis?.sessions === 0) {
     return <Empty message={data?.message} />;
   }

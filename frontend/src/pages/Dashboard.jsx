@@ -1,3 +1,5 @@
+import {NotebookDashboard} from '../components/cp4/NotebookPages';
+import {isActual} from '../components/cp4/contracts';
 import React from 'react';
 import {Activity,ArrowRight,HeartPulse,UsersRound,CalendarDays} from 'lucide-react';
 import {Card,Notice,Empty} from '../components/Common';
@@ -16,7 +18,12 @@ export function QualitySummary({data}){
   ['Kelengkapan sesi',completeness==null?null:fmt(completeness,1)+'%'],['Sesi tidak lengkap/review',whole(q.incomplete_sessions)],['Sesi pending review',whole(q.pending_review_sessions)],['Tidur kosong',whole(q.missing_sleep_hours)],['Duduk kosong',whole(q.missing_sitting)],['Jumlah merokok kosong',whole(q.missing_smoke_count)]
  ].map(([label,value])=><div key={label}><span>{label}</span><b>{value??'Tidak tersedia'}</b></div>)}</div><Explainer>Kelengkapan sesi = sesi lolos gate pasangan pembacaan / seluruh sesi tercatat. Pasangan ambigu atau tidak konsisten menunggu review, bukan diagnosis. Missing perilaku dihitung per ID-tanggal, tidak diisi nol. Baris harian valid berarti diterima ETL, bukan semua kolom lengkap.</Explainer></Card>;
 }
-export default function Dashboard({data,go,onFilter}){
+export default function Dashboard(props){
+ if(isActual(props.data)||props.meta?.source_kind==='actual')return <NotebookDashboard {...props}/>;
+ return <LegacyDashboard {...props}/>;
+}
+
+function LegacyDashboard({data,go,onFilter}){
  if(!data||data.empty)return <Empty message={data?.message}/>;
  const k=data.kpis,prev=data.comparison?.has_data?data.comparison:null;
  return <>
