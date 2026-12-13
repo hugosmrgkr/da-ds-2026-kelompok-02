@@ -47,3 +47,13 @@ def test_gitignore_blocks_private_and_environment_paths():
     for pattern in audit_repo.REQUIRED_IGNORES:
         assert pattern in text
     assert '!**/.env.example' in text
+
+
+def test_zip_checkout_audit_ignores_private_runtime_but_keeps_public_models():
+    patterns = (ROOT / '.gitignore').read_text(encoding='utf-8').splitlines()
+    for path in ['data/private/runtime/model_h7.joblib', '.env', 'frontend/node_modules/pkg/index.js',
+                 'data/private/test_reports/browser-results.json', 'models/private_model.joblib']:
+        assert audit_repo.ignored_in_source_tree(path, patterns), path
+    for path in ['.env.example', 'frontend/src/App.jsx', 'models/demo_cp4/linear_regression_synthetic.joblib',
+                 'models/demo_cp4/experiments/linear_regression_synthetic.joblib']:
+        assert not audit_repo.ignored_in_source_tree(path, patterns), path

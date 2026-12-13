@@ -1,18 +1,24 @@
+import NotebookManagement from '../components/cp4/NotebookManagement';
 import React,{useEffect,useState} from 'react';
 import {Database,Download,FileCheck2} from 'lucide-react';
 import {Card,Notice} from '../components/Common';
 import {api,whole,queryString,download} from '../lib/api';
 
-export default function KelolaData({meta,data,filters,reload}){
+export default function KelolaData(props){
+ if(props.meta?.source_kind==='actual')return <NotebookManagement {...props}/>;
+ return <LegacyManagement {...props}/>;
+}
+
+function LegacyManagement({meta,data,filters,reload}){
  const [error,setError]=useState(''),[busy,setBusy]=useState('');
  const [readiness,setReadiness]=useState(null),[readinessError,setReadinessError]=useState('');
  const q=data?.filtered_quality, batch=data?.quality;
  useEffect(()=>{
-  let active=true;
-  api('/data-readiness').then(result=>{if(active)setReadiness(result)}).catch(err=>{
-   if(active)setReadinessError(err.message);
+  let active=true;const controller=new AbortController();setReadiness(null);setReadinessError('');
+  api('/data-readiness',{signal:controller.signal}).then(result=>{if(active)setReadiness(result)}).catch(err=>{
+   if(active&&err.name!=='AbortError')setReadinessError(err.message);
   });
-  return ()=>{active=false};
+  return ()=>{active=false;controller.abort()};
  },[meta?.data_version,meta?.source_kind]);
  async function exportData(kind){
   setBusy(kind);setError('');

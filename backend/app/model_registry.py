@@ -9,8 +9,10 @@ import json
 import math
 from pathlib import Path
 import re
+import warnings
 
 import joblib
+from sklearn.exceptions import InconsistentVersionWarning
 
 from .baseline import FEATURES, TARGET
 
@@ -150,7 +152,15 @@ def load_model(folder, *, source_kind='synthetic', data_version=None):
     info, raw = _verified_bundle(folder, source_kind=source_kind, data_version=data_version)
     try:
         # Deserialize exactly the bytes whose hash was checked, not a second file read.
-        model = joblib.load(BytesIO(raw))
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', InconsistentVersionWarning)
+            try:
+                model = joblib.load(BytesIO(raw))
+            except InconsistentVersionWarning as exc:
+                raise RegistryError(
+                    'Versi scikit-learn berbeda dari runtime artefak. Gunakan dependency demo yang sesuai manifest.',
+                    'MODEL_RUNTIME_MISMATCH'
+                ) from exc
         if (list(getattr(model, 'feature_names_in_', [])) != FEATURES or
                 getattr(model, 'n_features_in_', None) != len(FEATURES) or not callable(getattr(model, 'predict', None))):
             raise RegistryError('Nama/jumlah fitur model tidak cocok.', 'MODEL_INCOMPATIBLE')

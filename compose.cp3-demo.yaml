@@ -17,6 +17,7 @@ services:
     build: ./backend
     environment:
       DATABASE_URL: postgresql+psycopg://cp3_demo@db:5432/toba_cp3_demo
+      MODEL_DIR: /app/models/demo_cp4
     volumes:
       - ./models:/app/models:ro
     ports:

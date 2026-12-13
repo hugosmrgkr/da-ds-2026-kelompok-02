@@ -1,0 +1,114 @@
+{
+  "source_kind": "synthetic",
+  "is_diagnosis": false,
+  "target": "future_7d_mean_sbp",
+  "history_days": 7,
+  "horizon_days": 7,
+  "baseline_run_id": "037e950922ad8b2d9375",
+  "comparison_run_id": "be122aa84b2013758760",
+  "prepared_content_sha256": "5b550b685289dae94f7b3806e48342ca6e9f6609d4925df514ad76104544465e",
+  "selected_model": "Linear Regression",
+  "versions": {
+    "python": "3.12.16",
+    "numpy": "2.5.4",
+    "pandas": "3.0.6",
+    "sklearn": "1.9.1",
+    "joblib": "1.6.0"
+  },
+  "selection": {
+    "selected": "Linear Regression",
+    "ranking": [
+      "Linear Regression",
+      "Hist Gradient Boosting",
+      "Random Forest"
+    ],
+    "rule": "RMSE validasi leave-ID-out terkecil; tie dipecah dengan MAE lalu nama",
+    "beats_naive_on_validation": false
+  },
+  "comparison": [
+    {
+      "model": "Naive 7-day mean",
+      "kind": "baseline naif",
+      "validation": {
+        "mae": 1.9077380952380962,
+        "rmse": 2.376512228908083,
+        "r2": 0.8646372199233365,
+        "n": 60
+      },
+      "test": {
+        "mae": 1.933673469387758,
+        "rmse": 2.2347229985988153,
+        "r2": 0.8503092921859248,
+        "n": 7
+      },
+      "hyperparameters": {}
+    },
+    {
+      "model": "Linear Regression",
+      "kind": "terlatih",
+      "validation": {
+        "mae": 2.1804559044735092,
+        "rmse": 2.7588255751932826,
+        "r2": 0.8175820187369995,
+        "n": 60
+      },
+      "test": {
+        "mae": 2.575491601598048,
+        "rmse": 3.1139849025417354,
+        "r2": 0.7093432252178671,
+        "n": 7
+      },
+      "hyperparameters": {}
+    },
+    {
+      "model": "Random Forest",
+      "kind": "terlatih",
+      "validation": {
+        "mae": 3.177824920361443,
+        "rmse": 4.750046472580027,
+        "r2": 0.45922715447411144,
+        "n": 60
+      },
+      "test": {
+        "mae": 2.959332062992323,
+        "rmse": 3.440746932239855,
+        "r2": 0.6451433833185107,
+        "n": 7
+      },
+      "hyperparameters": {
+        "n_estimators": 300,
+        "max_depth": 5,
+        "min_samples_leaf": 5,
+        "max_features": 0.6,
+        "random_state": 42,
+        "n_jobs": 1
+      }
+    },
+    {
+      "model": "Hist Gradient Boosting",
+      "kind": "terlatih",
+      "validation": {
+        "mae": 3.3529502367008592,
+        "rmse": 4.5999213540192505,
+        "r2": 0.49286921891466806,
+        "n": 60
+      },
+      "test": {
+        "mae": 3.6934015596669445,
+        "rmse": 4.83155121004614,
+        "r2": 0.30028591062284515,
+        "n": 7
+      },
+      "hyperparameters": {
+        "max_iter": 120,
+        "learning_rate": 0.05,
+        "max_depth": 3,
+        "min_samples_leaf": 5,
+        "l2_regularization": 1.0,
+        "random_state": 42
+      }
+    }
+  ],
+  "artifact_integrity_verified": true,
+  "reason": "Release demo baru sesuai hasil preprocessing saat ini; artefak penelitian historis dipertahankan."
+}

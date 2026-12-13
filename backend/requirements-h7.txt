@@ -1,5 +1,8 @@
 -r requirements.txt
 
+# Exact numerical runtime used for the supplied, reproduced H+7 notebook release.
 numpy==2.1.3
 pandas==2.2.3
 scikit-learn==1.6.1
+joblib==1.5.3
+scipy==1.17.0

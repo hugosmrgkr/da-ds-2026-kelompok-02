@@ -14,6 +14,7 @@
  */
 
 import React from 'react';
+import H7Evaluation from '../components/cp4/H7Evaluation';
 import { Target, AlertTriangle, CheckCircle } from 'lucide-react';
 import { Card, Notice, MiniTable, Loading } from '../components/Common';
 import {
@@ -29,7 +30,7 @@ import { ChartCard, Explainer } from '../components/page-shared/Analysis';
 // ─── Helper ────────────────────────────────────────────────────────────────
 
 /** Konversi nama model ke kunci kolom pada actual_vs_predicted */
-const columnKey = (name) => name.toLowerCase().replace(/[ -]/g, '_');
+const columnKey = (name) => String(name || '').toLowerCase().replace(/[ -]/g, '_');
 
 /** Format angka atau tampilkan "Tidak tersedia" */
 const nf = (value, digits = 3) =>
@@ -413,7 +414,12 @@ function EvaluasiBaseline({ model, modelLoading }) {
  * Bila comparison tersedia, tampilkan panel perbandingan lengkap termasuk
  * panel baru (bias + 5 error terbesar). Bila tidak, fallback ke EvaluasiBaseline.
  */
-export default function Evaluasi({ model, modelLoading, comparison, comparisonLoading }) {
+export default function Evaluasi(props) {
+  if(props.meta?.source_kind==='actual')return <H7Evaluation {...props}/>;
+  return <SyntheticEvaluation {...props}/>;
+}
+
+function SyntheticEvaluation({ model, modelLoading, comparison, comparisonLoading }) {
   if (comparisonLoading) return <Loading />;
 
   // ── Fallback ke tampilan baseline CP3 bila comparison belum tersedia ──

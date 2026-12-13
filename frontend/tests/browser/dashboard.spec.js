@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {mkdir,readFile} from 'node:fs/promises';
 
 const pages=['Dashboard','Data Partisipan','Analisis Faktor Risiko','Tren Tekanan Darah','Prediksi Tekanan Darah','Evaluasi Model','Laporan & Ringkasan','Kelola Data'];
-const screenshotDir=(process.env.CP3_REPORT_DIR||'../reports/cp3_stage2')+'/screenshots';
+const screenshotDir=(process.env.CP3_REPORT_DIR||'../data/private/test_reports/cp4')+'/screenshots';
 async function ready(page){await expect(page.getByRole('button',{name:'Muat ulang data',exact:true})).toBeEnabled();}
 async function navigate(page,label){await page.getByRole('navigation').getByRole('button',{name:label,exact:true}).click();await expect(page.getByRole('heading',{level:1})).toHaveText(label);}
 async function noOverflow(page){expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBeTruthy();}

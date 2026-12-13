@@ -233,3 +233,61 @@
 @media (max-width: 420px) {
   .participant-page .stat-grid { grid-template-columns: 1fr; }
 }
+
+/* CP4: use the existing card/grid language for actual notebook data. */
+.h7-values { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; width:100%; }
+.h7-values > div { min-width:0; padding:12px; background:rgba(39,137,237,.06); border-radius:10px; }
+.h7-values > div > span { display:block; font-size:13px; }
+.h7-values .prediction-number { font-size:clamp(20px,2.3vw,32px); line-height:1.5; }
+.h7-values .prediction-number small { font-size:13px; }
+.h7-categories { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; width:100%; }
+.h7-categories > div { display:flex; gap:8px; flex-direction:column; }
+.h7-category { border:1px solid; border-radius:7px; padding:5px 9px; align-self:flex-start; }
+.model-meta dd,.metrics-overview b,.source-detail p { overflow-wrap:anywhere; }
+.h7-result { align-items:stretch; }
+@media(max-width:480px){ .h7-values,.h7-categories { grid-template-columns:1fr; } }
+
+/* CP4 revision: equal card heights, consistent plot viewport, expandable tables. */
+.page-grid.two.balanced-grid,.page-grid.two.risk-grid,.page-grid.two.h7-guide-grid { align-items:stretch; }
+.balanced-grid > .card,.risk-grid > .card,.h7-guide-grid > .card { min-width:0; display:flex; flex-direction:column; margin:0; }
+.balanced-grid .chart-explainer,.risk-card > .chart-explainer,.risk-note { margin-top:auto; }
+.risk-section-heading { margin:28px 0 12px; }
+.risk-section-heading h2 { font-size:18px; line-height:1.35; margin:0 0 4px; color:var(--ink); }
+.risk-section-heading p { color:var(--muted); font-size:13px; line-height:1.55; margin:0; }
+.risk-grid > .risk-card,.risk-intensity { min-width:0; }
+.risk-card .card-heading { min-height:44px; margin-bottom:2px; }
+.risk-card > .sample-note { min-height:34px; margin:0 0 4px; }
+.risk-plot { min-height:300px; min-width:0; display:flex; flex-direction:column; justify-content:center; }
+.risk-plot .plot-wrap { width:100%; }
+.risk-note { flex:1; }
+.risk-details { border-top:1px solid #e8edf3; margin-top:12px; padding-top:10px; color:#24598e; font-size:12px; }
+.risk-details summary { cursor:pointer; font-weight:600; padding:5px 0; }
+.risk-details .table-scroll { margin-top:10px; }
+.risk-intensity { position:relative; display:flex; flex-direction:column; min-width:0; border:1px solid var(--border); border-radius:12px; background:#fff; }
+.risk-intensity > .risk-card { flex:1; border:0; box-shadow:none; margin:0; padding-top:5px; }
+.risk-intensity > .risk-select { margin:14px 20px 2px; }
+.risk-intensity .risk-card .card-heading { min-height:0; }
+.risk-select { max-width:420px; }
+.dashboard-links { display:flex; flex-wrap:wrap; gap:12px; }
+.h7-guide-grid .notice { margin-bottom:14px; }
+.h7-status { padding:14px; border-radius:8px; border:1px solid #dce5ef; background:#f6f8fc; margin:12px 0; font-size:13px; line-height:1.6; }
+.h7-status strong { display:block; margin-bottom:5px; }
+.h7-status.ready { border-color:#bcdcca; background:#f1faf4; color:#245c39; }
+.h7-status.review { border-color:#ead5ab; background:#fff9ec; color:#745315; }
+.h7-status p { margin:6px 0; }
+.h7-status ul { padding-left:20px; margin:6px 0; }
+.h7-guide-grid .model-meta { overflow-wrap:anywhere; }
+.h7-checks { margin-top:0; }
+@media(max-width:1050px) { .page-grid.two.risk-grid,.page-grid.two.h7-guide-grid { grid-template-columns:1fr; } }
+@media(max-width:700px) { .risk-card .card-heading,.risk-card > .sample-note { min-height:0; } .risk-section-heading h2{font-size:16px;} .risk-intensity > .risk-select{margin:12px 14px 2px;} }
+
+.risk-intensity-select { max-width:145px; min-width:0; border:1px solid var(--border); background:#fff; border-radius:6px; padding:7px 4px; color:var(--ink); font-size:12px; }
+.risk-card .card-heading { display:flex; align-items:flex-start; justify-content:space-between; }
+
+.context-controls{display:flex; flex-wrap:wrap; gap:6px; max-width:100%;} .context-controls select{max-width:180px; min-width:0; border:1px solid var(--border); border-radius:6px; padding:6px; font-size:12px; background:white;}
+@media(max-width:600px){.risk-card .card-heading{flex-wrap:wrap}.context-controls select{max-width:145px}}
+
+/* Keep other paired chart cards aligned as well. */
+.page-grid.two:has(> .card .plot-wrap) { align-items:stretch; }
+.page-grid.two > .card:has(.plot-wrap) { display:flex; flex-direction:column; min-width:0; }
+.page-grid.two > .card > .chart-explainer:last-child { margin-top:auto; }

@@ -83,6 +83,9 @@ def test_authenticated_real_pipeline_keeps_role_boundaries_and_actual_guard(load
         db.commit()
     assert loaded.get('/api/analytics', headers=headers).status_code == 403
     blocked = loaded.get('/api/model/predict', params={'respondent_id': 'SIM001'}, headers=headers)
-    assert blocked.status_code == 409
+    # CP4 checks actual-source authorization before revealing model/source
+    # compatibility. Neither role may use actual data while the flag is off.
+    assert blocked.status_code == 403
+    assert blocked.json()['error_code'] == 'ACCESS_DENIED'
     assert 'history_daily' not in blocked.json() and 'prediction_mmHg' not in blocked.json()
     security.reset_state()

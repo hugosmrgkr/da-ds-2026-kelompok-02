@@ -36,6 +36,7 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:?Isi CORS_ORIGINS (origin https eksplisit)}
       TRUST_PROXY: "true"
       ENABLE_IMPORT: "false"
+      MODEL_DIR: /app/models/demo_cp4
       DATABASE_URL: postgresql+psycopg://toba:${POSTGRES_PASSWORD}@db:5432/toba_health
     depends_on:
       db:

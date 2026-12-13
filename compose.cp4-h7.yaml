@@ -1,5 +1,8 @@
 services:
   backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.cp4
     environment:
       AUTH_MODE: "token"
 
@@ -19,3 +22,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
+  maintenance:
+    build:
+      args:
+        NUMERICAL_REQUIREMENTS: requirements-h7.txt

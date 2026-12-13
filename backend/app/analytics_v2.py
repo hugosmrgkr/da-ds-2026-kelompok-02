@@ -19,7 +19,7 @@ EXPORT_FIELDS = {
 KPI_DEFINITIONS={
     'respondents':dict(label='Responden aktif',formula='COUNT(DISTINCT respondent_id) pada catatan harian yang diterima ETL dan lolos filter',unit='ID',grain='ID responden',
         filters='Semua filter global (tanggal, wilayah, profil, ID); filter sesi tidak berpengaruh karena catatan harian bukan per sesi',source='/api/analytics -> kpis.respondents (fact_daily_behavior_v2)',comparison_field='active'),
-    'daily_records':dict(label='Catatan harian valid',formula='COUNT(ID-tanggal) pada fact_daily_behavior_v2 yang lolos filter',unit='catatan',grain='ID x tanggal',
+    'daily_records':dict(label='Catatan harian diterima',formula='COUNT(ID-tanggal) pada fact_daily_behavior_v2 yang lolos filter; kelengkapan/validitas BP dilaporkan terpisah',unit='catatan',grain='ID x tanggal',
         filters='Semua filter global kecuali sesi; dua sesi pada hari yang sama tidak menggandakan catatan',source='/api/analytics -> kpis.daily_records',comparison_field='daily'),
     'sessions':dict(label='Sesi valid',formula='COUNT(ID-tanggal-sesi) yang lolos gate pasangan pembacaan bp_policy (pending review dikecualikan)',unit='sesi',grain='ID x tanggal x sesi',
         filters='Semua filter global termasuk sesi Pagi/Malam',source='/api/analytics -> kpis.sessions (fact_bp_session_v2 + bp_policy)',comparison_field='sessions'),
@@ -110,7 +110,8 @@ def filter_frames(profiles,bp,daily,query):
                 bp=bp[pd.to_datetime(bp.date)<=bound];daily=daily[pd.to_datetime(daily.date)<=bound]
     if query.get('session'):
         bp=bp[bp.session==query['session']]
-        daily=daily.merge(bp[['respondent_id','date']].drop_duplicates(),on=['respondent_id','date'],how='inner',validate='one_to_one')
+        # The daily denominator is ID x date, independent of session availability.
+        # A missing morning session must not erase the accepted behavior record.
     if any(query.get(k) for k in ('start_date','end_date','session')):
         profiles=profiles[profiles.respondent_id.isin(set(daily.respondent_id)|set(bp.respondent_id))]
     return profiles,bp,daily

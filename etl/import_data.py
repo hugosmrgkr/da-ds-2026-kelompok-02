@@ -20,11 +20,15 @@ if __package__ in (None, ''):
 def _import_notebook(parser, args):
     from etl.notebook_dataset import DEFAULT_FOLDER, NotebookDataError, read_batch
 
-    if args.commit or args.profile or args.daily or args.report_dir or args.expected_current_hash or args.allow_source_change:
+    if args.commit or args.profile or args.daily or args.expected_current_hash or args.allow_source_change:
         parser.error("Jalur aktual memakai folder notebook. Gunakan --reconcile atau --write-notebook untuk PostgreSQL.")
     try:
         batch = None if args.rollback_notebook or args.warehouse_snapshot else read_batch(args.notebook_dir or DEFAULT_FOLDER)
-        result = {"status": "DRY_RUN", "batch": batch.summary} if batch is not None else {}
+        result = {
+            "status": "DRY_RUN", "batch": batch.summary,
+            "quality": batch.quality_summary, "active_snapshot_changed": False,
+            "message": "Validasi file selesai. Dashboard membaca database aktif; dry-run ini belum memuat atau mengganti data dashboard.",
+        } if batch is not None else {"active_snapshot_changed": False}
         needs_db = (args.reconcile or args.write_notebook or args.stage_notebook or
                     args.activate_notebook or args.rollback_notebook or args.warehouse_snapshot)
         if needs_db:
@@ -58,6 +62,10 @@ def _import_notebook(parser, args):
                     if not args.expected_active_hash:
                         parser.error("--rollback-notebook memerlukan --expected-active-hash.")
                     result.update(rollback_snapshot(session, args.rollback_notebook, args.expected_active_hash))
+        result["active_snapshot_changed"] = result.get("status") in {"LOADED", "ACTIVATED", "ROLLED_BACK"}
+        if result.get("status") != "DRY_RUN":
+            # Do not leave the file-only message attached to a committed load.
+            result.pop("message", None)
     except NotebookDataError as exc:
         parser.exit(2, f"Batch ditolak: {exc}\n")
     except Exception as exc:
@@ -66,6 +74,12 @@ def _import_notebook(parser, args):
         if not isinstance(exc, SQLAlchemyError):
             raise
         parser.exit(2, f"PostgreSQL gagal ({type(exc).__name__}); transaksi tidak diterapkan.\n")
+    if args.report_dir:
+        target = Path(args.report_dir)
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "notebook_import_summary.json").write_text(
+            json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
     print(json.dumps(result, indent=2, ensure_ascii=False))
 
 

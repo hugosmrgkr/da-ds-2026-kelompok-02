@@ -1,5 +1,6 @@
 from dataclasses import replace
 from datetime import date
+import ast
 import json
 import os
 from pathlib import Path
@@ -64,7 +65,92 @@ def test_forecast_builds_notebook_frame_and_returns_four_targets(snapshot_releas
     assert result["cutoff"] == "2026-01-11T00:00:00+07:00" and result["target_date"] == "2026-01-17"
     assert list(result["prediction"]) == list(TARGETS)
     assert result["category"]["Pagi"]["label"] == "Optimal"
+    assert [row["date"] for row in result["history_daily"]] == ["2026-01-08", "2026-01-09", "2026-01-10"]
+    assert result["last_observed"] == result["history_daily"][-1]
+    assert result["last_observed"]["morning_sbp_avg"] == 122.5
+    assert result["predicted_change_from_origin"]["morning_sbp_avg"] == -3.0
+    assert result["actual_at_target"] is None and result["actual_error"] is None
+    assert result["prediction_semantics"] == "point_forecast_at_D_plus_7"
     json.dumps(result, allow_nan=False)
+
+
+def test_features_match_the_unchanged_final_notebook_on_synthetic_history(snapshot_release):
+    """Parity against notebook functions, without running training or private cells."""
+    snapshot, release = snapshot_release
+    notebook_path = Path(__file__).resolve().parents[2] / "notebooks/data_modeling_toba_health_insight_final.ipynb"
+    notebook = json.loads(notebook_path.read_text(encoding="utf-8"))
+    namespace = {"pd": pd, "np": np}
+    for cell in notebook["cells"]:
+        if cell["cell_type"] != "code":
+            continue
+        source = "".join(cell["source"])
+        tree = ast.parse(source)
+        if source.startswith("HORIZON = 7"):
+            body = [node for node in tree.body if isinstance(node, ast.Assign)]
+        else:
+            body = [node for node in tree.body if isinstance(node, ast.FunctionDef)
+                    and node.name in {"bentuk_riwayat", "X_of"}]
+        if body:
+            exec(compile(ast.Module(body=body, type_ignores=[]), str(notebook_path), "exec"), namespace)
+
+    work = snapshot.daily.copy()
+    for target in TARGETS:
+        stem = target.removesuffix("_avg")
+        work[target] = (work[f"{stem}1"] + work[f"{stem}2"]) / 2
+    work["smoked_eda"] = work["smoked"].mask(work["flag_smoking_conflict"])
+    work["smoke_count_eda"] = work["smoke_count"].mask(work["flag_smoking_conflict"])
+    work["submitted_at_ml"] = work["submitted_at"].dt.tz_localize(None)
+    work["ml_target_valid"] = ~work["flag_timestamp_conflict"]
+    work["umur_profil"] = 23.0
+    work["profil_dikirim"] = pd.Timestamp("2026-01-10T23:59:59")
+    notebook_history = namespace["bentuk_riwayat"](work)
+    expected = namespace["X_of"](notebook_history)
+    actual = build_history(snapshot, "FIXTURE-A", date(2026, 1, 10), release.cutoff).features
+    pd.testing.assert_frame_equal(actual.reset_index(drop=True), expected.reset_index(drop=True))
+
+
+@pytest.mark.parametrize("change", ["inverted", "zero", "negative", "infinite"])
+def test_logically_invalid_history_is_not_used_for_a_forecast(snapshot_release, change):
+    snapshot, release = snapshot_release
+    if change == "inverted":
+        snapshot.daily.loc[1, ["morning_sbp1", "morning_sbp2"]] = 60
+    elif change == "zero":
+        snapshot.daily.loc[1, ["morning_dbp1", "morning_dbp2"]] = 0
+    elif change == "negative":
+        snapshot.daily.loc[1, ["evening_sbp1", "evening_sbp2"]] = -1
+    else:
+        snapshot.daily["morning_sbp2"] = snapshot.daily["morning_sbp2"].astype(float)
+        snapshot.daily.loc[1, "morning_sbp2"] = np.inf
+    result = predict_h7(snapshot, "FIXTURE-A", "2026-01-10", release)
+    assert not result["available"] and not result["eligible"]
+    assert result["reason_codes"] == ["INVALID_HISTORY_BP"] and result["prediction"] is None
+
+
+def test_observed_target_is_separate_and_never_used_to_build_features(snapshot_release, monkeypatch):
+    snapshot, release = snapshot_release
+    future = snapshot.daily.iloc[-1].copy()
+    future["date"] = pd.Timestamp("2026-01-17")
+    future["submitted_at"] = pd.Timestamp("2026-01-17T22:00:00+07:00")
+    future["morning_sbp1"], future["morning_sbp2"] = 150, 152
+    snapshot.daily = pd.concat([snapshot.daily, pd.DataFrame([future])], ignore_index=True)
+
+    def predict(x):
+        assert x["morning_sbp_avg_D"].iat[0] == 122.5
+        assert x["morning_sbp_avg_mean3"].iat[0] == 121.5
+        return [[125.0, 80.0, 132.0, 83.0]]
+
+    monkeypatch.setattr(release.model, "predict", predict)
+    result = predict_h7(snapshot, "FIXTURE-A", "2026-01-10", release)
+    assert result["actual_at_target"]["morning_sbp_avg"] == 151.0
+    assert result["actual_error"]["morning_sbp_avg"] == -26.0
+    assert result["predicted_change_from_origin"]["morning_sbp_avg"] == 2.5
+    assert result["actual_at_target_status"] == "observed"
+    assert len(result["history_daily"]) == 3
+
+    snapshot.daily.loc[3, "flag_timestamp_conflict"] = True
+    result = predict_h7(snapshot, "FIXTURE-A", "2026-01-10", release)
+    assert result["available"] and result["actual_at_target"] is None and result["actual_error"] is None
+    assert result["actual_at_target_status"] == "invalid_or_unavailable"
 
 
 @pytest.mark.parametrize("change, reason", [

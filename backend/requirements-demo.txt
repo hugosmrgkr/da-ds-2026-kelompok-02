@@ -1,0 +1,8 @@
+-r requirements.txt
+# Runtime matching checked-in synthetic comparison/baseline artifacts.
+# Actual notebook H+7 uses requirements-h7.txt instead.
+numpy==2.5.4
+pandas==3.0.6
+scikit-learn==1.9.1
+joblib==1.6.0
+scipy==1.18.1

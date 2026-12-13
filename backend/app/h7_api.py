@@ -243,6 +243,13 @@ def predict_h7_response(
         'unit',
         'prediction',
         'category',
+        'history_daily',
+        'last_observed',
+        'actual_at_target',
+        'actual_at_target_status',
+        'predicted_change_from_origin',
+        'actual_error',
+        'prediction_semantics',
         'model_name',
         'model_run_id',
         'source_run_id',
@@ -295,7 +302,8 @@ def evaluation_h7_response(
         'limitations',
         'reason_codes',
         'best_ml_validation',
-        'best_overall_validation'
+        'best_overall_validation',
+        'metric_definition'
     )
 
     response = {

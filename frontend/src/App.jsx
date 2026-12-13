@@ -10,49 +10,57 @@ import Evaluasi from './pages/EvaluasiModel';
 import Laporan from './pages/LaporanRingkasan';
 import KelolaData from './pages/KelolaData';
 import {api,queryString,setToken} from './lib/api';
+import {reasonText} from './components/cp4/contracts';
 
 const pages=NAV.map(item=>item[0]);
 const getPage=()=>{try{const hash=decodeURIComponent(window.location.hash.slice(1));return pages.includes(hash)?hash:'Dashboard'}catch{return 'Dashboard'}};
 
 export default function App(){
-  const [page,setPage]=useState(getPage), [menu,setMenu]=useState(false);
-  const [meta,setMeta]=useState(null), [data,setData]=useState(null), [filters,setFilters]=useState({});
-  const [authRequired,setAuthRequired]=useState(false), [tokenInput,setTokenInput]=useState('');
-  const [error,setError]=useState(''), [loading,setLoading]=useState(true), [revision,setRevision]=useState(0);
-  const [model,setModel]=useState(null), [modelError,setModelError]=useState(''), [modelRevision,setModelRevision]=useState(0);
+  const [page,setPage]=useState(getPage),[menu,setMenu]=useState(false);
+  const [meta,setMeta]=useState(null),[data,setData]=useState(null),[filters,setFilters]=useState({});
+  const [authRequired,setAuthRequired]=useState(false),[tokenInput,setTokenInput]=useState('');
+  const [accessDenied,setAccessDenied]=useState(false);
+  const [error,setError]=useState(''),[loading,setLoading]=useState(true),[revision,setRevision]=useState(0);
+  const [model,setModel]=useState(null),[modelError,setModelError]=useState(''),[modelRevision,setModelRevision]=useState(0);
   const [modelLoading,setModelLoading]=useState(false);
-  const [comparison,setComparison]=useState(null), [comparisonLoading,setComparisonLoading]=useState(false);
+  const [comparison,setComparison]=useState(null),[comparisonLoading,setComparisonLoading]=useState(false);
   const filterKey=JSON.stringify(filters);
   const baselinePage=['Prediksi Tekanan Darah','Evaluasi Model'].includes(page);
-  const independent=baselinePage || page==='Kelola Data';
+  const independent=baselinePage||page==='Kelola Data';
   const reload=()=>setRevision(value=>value+1);
   const crossFilter=values=>setFilters(old=>({...old,...values,...('province' in values&&!('city' in values)?{city:''}:{})}));
   const go=name=>{setPage(name);window.location.hash=encodeURIComponent(name);window.scrollTo({top:0,behavior:'smooth'})};
+  const context=JSON.stringify([meta?.source_kind,meta?.data_version,meta?.notebook_run_id,meta?.capabilities,meta?.warehouse_empty,meta?.access_restricted]);
 
   useEffect(()=>{
     const handler=()=>setPage(getPage());
-    window.addEventListener('hashchange',handler);
-    return ()=>window.removeEventListener('hashchange',handler);
+    const unauthorized=()=>{setToken('');setAuthRequired(true);setMeta(null);setData(null);setModel(null);setComparison(null)};
+    window.addEventListener('hashchange',handler);window.addEventListener('toba-auth-required',unauthorized);
+    return ()=>{window.removeEventListener('hashchange',handler);window.removeEventListener('toba-auth-required',unauthorized)};
   },[]);
 
   useEffect(()=>{
     const controller=new AbortController();let active=true;
-    setLoading(true);setError('');setData(null);
+    setLoading(true);setError('');setAccessDenied(false);setData(null);
     if(filters.start_date&&filters.end_date&&filters.start_date>filters.end_date){
       setError('Tanggal mulai harus sebelum atau sama dengan tanggal sampai. Perbaiki filter tanggal.');setLoading(false);
       return ()=>{active=false;controller.abort()};
     }
+    setMeta(null);
     (async()=>{
       try{
         const next=await api('/meta',{signal:controller.signal});
         if(!active)return;
         setMeta(next);
-        if(next.access_restricted)return;
-        const result=await api('/analytics'+queryString(JSON.parse(filterKey)),{signal:controller.signal});
+        if(next.access_restricted||next.warehouse_empty||next.capabilities?.analytics===false)return;
+        const extra=next.source_kind==='actual'&&next.capabilities?.respondent_detail===true?{include_respondents:true}:{};
+        const requestedFilters=JSON.parse(filterKey);
+        if(next.source_kind==='actual'&&next.capabilities?.respondent_detail!==true)delete requestedFilters.respondent_id;
+        const result=await api('/analytics'+queryString(requestedFilters,extra),{signal:controller.signal});
         if(active)setData(result);
       }catch(err){
-        if(active && err.status===401){setAuthRequired(true);setToken('');}
-        else if(active && err.name!=='AbortError')setError(err.message);
+        if(active&&err.status===401){setAuthRequired(true);setToken('');setMeta(null)}
+        else if(active&&err.name!=='AbortError'){setAccessDenied(err.status===403);setError(err.status===403?'Akses dibatasi. '+err.message:err.message)}
       }finally{if(active)setLoading(false)}
     })();
     return ()=>{active=false;controller.abort()};
@@ -61,44 +69,50 @@ export default function App(){
   useEffect(()=>{
     const controller=new AbortController();let active=true;
     setModel(null);setModelError('');setModelLoading(false);
-    if(!meta || meta.warehouse_empty || meta.access_restricted || meta.source_kind!=='synthetic')return;
-    setModelLoading(true);
-    api('/model/baseline',{signal:controller.signal}).then(result=>{if(active)setModel(result)}).catch(err=>{
-      if(active && err.name!=='AbortError')setModelError(err.message);
-    }).finally(()=>{if(active)setModelLoading(false)});
-    return ()=>{active=false;controller.abort()};
-  },[meta?.source_kind,meta?.warehouse_empty,meta?.access_restricted,meta?.data_version,revision,modelRevision]);
-
-  useEffect(()=>{
-    const controller=new AbortController();let active=true;
     setComparison(null);setComparisonLoading(false);
-    if(!meta || meta.warehouse_empty || meta.access_restricted || meta.source_kind!=='synthetic')return;
-    setComparisonLoading(true);
-    api('/model/comparison',{signal:controller.signal}).then(result=>{if(active)setComparison(result)}).catch(err=>{
-      if(active && err.name!=='AbortError')setComparison({available:false,message:'Perbandingan model belum dapat dimuat: '+err.message});
-    }).finally(()=>{if(active)setComparisonLoading(false)});
+    if(!meta||meta.warehouse_empty||meta.access_restricted||authRequired)return;
+    if(meta.source_kind==='actual'){
+      if(meta.capabilities?.evaluation_h7===false){
+        const code=meta.reason_codes?.evaluation_h7||'MODEL_UNAVAILABLE';
+        setComparison({available:false,source_kind:'actual',reason_codes:[code],message:reasonText(code)});
+        return;
+      }
+      setComparisonLoading(true);
+      api('/model/evaluation-h7',{signal:controller.signal}).then(result=>{if(active)setComparison(result)}).catch(err=>{
+        if(active&&err.name!=='AbortError'){setModelError(err.message);setComparison({available:false,source_kind:'actual',message:err.message,reason_codes:err.reasonCodes})}
+      }).finally(()=>{if(active)setComparisonLoading(false)});
+    }else if(meta.source_kind==='synthetic'){
+      setModelLoading(true);setComparisonLoading(true);
+      api('/model/baseline',{signal:controller.signal}).then(result=>{if(active)setModel(result)}).catch(err=>{
+        if(active&&err.name!=='AbortError')setModelError(err.message);
+      }).finally(()=>{if(active)setModelLoading(false)});
+      api('/model/comparison',{signal:controller.signal}).then(result=>{if(active)setComparison(result)}).catch(err=>{
+        if(active&&err.name!=='AbortError')setComparison({available:false,message:'Perbandingan model belum dapat dimuat: '+err.message});
+      }).finally(()=>{if(active)setComparisonLoading(false)});
+    }
     return ()=>{active=false;controller.abort()};
-  },[meta?.source_kind,meta?.warehouse_empty,meta?.access_restricted,meta?.data_version,revision,modelRevision]);
+  },[context,revision,modelRevision,authRequired]);
 
   function current(){
+    const props={data,meta,go,onFilter:crossFilter};
     switch(page){
-      case 'Dashboard':return <Dashboard data={data} go={go} onFilter={crossFilter}/>;
-      case 'Data Partisipan':return <DataPartisipan data={data} onFilter={crossFilter}/>;
-      case 'Analisis Faktor Risiko':return <FaktorRisiko data={data} onFilter={crossFilter}/>;
-      case 'Tren Tekanan Darah':return <Tren data={data} filters={filters} onFilter={crossFilter}/>;
-      case 'Prediksi Tekanan Darah':return <Prediksi meta={meta} model={comparison} modelLoading={comparisonLoading}/>;
-      case 'Evaluasi Model':return <Evaluasi model={model} modelLoading={modelLoading} comparison={comparison} comparisonLoading={comparisonLoading}/>;
-      case 'Laporan & Ringkasan':return <Laporan data={data} go={go}/>;
+      case 'Dashboard':return <Dashboard {...props}/>;
+      case 'Data Partisipan':return <DataPartisipan {...props}/>;
+      case 'Analisis Faktor Risiko':return <FaktorRisiko {...props}/>;
+      case 'Tren Tekanan Darah':return <Tren {...props} filters={filters}/>;
+      case 'Prediksi Tekanan Darah':return <Prediksi meta={meta} model={comparison} modelLoading={comparisonLoading} contextVersion={revision}/>;
+      case 'Evaluasi Model':return <Evaluasi meta={meta} model={model} modelLoading={modelLoading} comparison={comparison} comparisonLoading={comparisonLoading}/>;
+      case 'Laporan & Ringkasan':return <Laporan {...props}/>;
       case 'Kelola Data':return <KelolaData meta={meta} data={data} filters={filters} reload={reload}/>;
       default:return null;
     }
   }
   let content;
-  if(authRequired)content=<Notice tone="warning"><form onSubmit={event=>{event.preventDefault();setToken(tokenInput.trim());setTokenInput('');setAuthRequired(false);reload()}}><strong>Masuk diperlukan.</strong> Tempel token akses dari pengelola. Token disimpan hanya pada tab ini.<label className="field"><span>Token akses</span><input type="password" autoComplete="off" aria-label="Token akses" value={tokenInput} onChange={event=>setTokenInput(event.target.value)}/></label><button className="button primary" type="submit" disabled={!tokenInput.trim()}>Masuk</button></form></Notice>;
-  else if(meta?.access_restricted && page==='Kelola Data')content=current();
-  else if(meta?.access_restricted)content=<Notice tone="warning">{meta.message}</Notice>;
+  if(authRequired)content=<Notice tone="warning"><form onSubmit={event=>{event.preventDefault();setToken(tokenInput.trim());setTokenInput('');setAuthRequired(false);setFilters({});reload()}}><strong>Masuk diperlukan.</strong> Tempel token akses dari pengelola. Token disimpan hanya pada tab ini.<label className="field"><span>Token akses</span><input type="password" autoComplete="off" aria-label="Token akses" value={tokenInput} onChange={event=>setTokenInput(event.target.value)}/></label><button className="button primary" type="submit" disabled={!tokenInput.trim()}>Masuk</button></form></Notice>;
+  else if(meta?.access_restricted)content=<Notice tone="warning">{meta.message||'Akses data dibatasi untuk akun ini.'}</Notice>;
   else if(meta?.warehouse_empty)content=<Empty message={meta.message}/>;
-  else if(independent && meta)content=current();
+  else if(meta?.source_kind==='actual'&&meta?.capabilities?.analytics===false)content=<Notice tone="warning">{meta.message||'Provenance batch belum tersedia. Data belum dapat ditampilkan.'}</Notice>;
+  else if(independent&&meta)content=current();
   else if(loading)content=<Loading/>;
   else if(data)content=current();
   else if(!error)content=<Empty message="Belum ada data yang dapat dibaca dari warehouse."/>;
@@ -109,8 +123,8 @@ export default function App(){
       <Header page={page} meta={meta} setOpen={setMenu}/>
       <div className="source-banner"><b>{!meta?'MEMUAT SUMBER':meta.warehouse_empty?'BELUM ADA DATA':meta.source_kind==='synthetic'?'DATA SINTETIS / SIMULASI':meta.source_kind==='actual'&&!meta.access_restricted?'DATA AKTUAL':'DATA TERBATAS'}</b><span>{meta?.message||'Menghubungkan dashboard ke warehouse.'}</span><button className="button light" type="button" onClick={reload} disabled={loading} title="Membaca ulang PostgreSQL; pemuatan data dilakukan lewat ETL manual.">Muat ulang data</button></div>
       {meta&&!meta.warehouse_empty&&!meta.access_restricted&&!baselinePage&&<FilterBar meta={meta} filters={filters} setFilters={setFilters} loading={loading}/>}
-      {baselinePage&&<Notice>Halaman baseline mempertahankan eksperimen ML yang tersedia. Metrik berasal dari artefak eksperimen; filter analitik tidak menghitung ulang model.</Notice>}
-      {error&&<Notice tone="error">Gagal membaca data: {error} <button className="link-button" type="button" onClick={reload}>Coba baca ulang</button></Notice>}
+      {baselinePage&&<Notice>{meta?.source_kind==='actual'?'Prediksi H+7 menggunakan tiga hari histori untuk empat nilai pada satu tanggal D+7.':'Halaman baseline mempertahankan eksperimen ML sintetis yang tersedia.'} Metrik berasal dari artefak eksperimen; filter analitik tidak menghitung ulang model.</Notice>}
+      {error&&<Notice tone="error">Gagal membaca data: {error} {accessDenied&&<button className="link-button" onClick={()=>{setToken('');setMeta(null);setData(null);setAuthRequired(true);setError('')}}>Ganti token akses</button>} <button className="link-button" type="button" onClick={reload}>Coba baca ulang</button></Notice>}
       {modelError&&baselinePage&&<Notice tone="warning">Hasil eksperimen belum dapat dimuat: {modelError}. <button className="link-button" onClick={()=>setModelRevision(value=>value+1)}>Coba lagi</button></Notice>}
       {content}
       <Footer meta={meta}/>

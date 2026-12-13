@@ -1,3 +1,5 @@
+import {NotebookParticipants} from '../components/cp4/NotebookPages';
+import {isActual} from '../components/cp4/contracts';
 import React,{useState} from 'react';
 import {MousePointerClick} from 'lucide-react';
 import {Card,Notice,MiniTable,Empty} from '../components/Common';
@@ -6,7 +8,12 @@ import {useMediaQuery} from '../lib/useMediaQuery';
 import {fmt,whole} from '../lib/api';
 import {ChartCard,Explainer} from '../components/page-shared/Analysis';
 
-export default function DataPartisipan({data,onFilter}){
+export default function DataPartisipan(props){
+ if(isActual(props.data)||props.meta?.source_kind==='actual')return <NotebookParticipants {...props}/>;
+ return <LegacyDataPartisipan {...props}/>;
+}
+
+function LegacyDataPartisipan({data,onFilter}){
  const [search,setSearch]=useState('');
  const stacked=useMediaQuery('(max-width:1100px)');
  const profiles=data?.participants||[],groups=data?.demographics||{};

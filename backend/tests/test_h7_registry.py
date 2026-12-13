@@ -87,6 +87,32 @@ def test_pinned_release_loads_and_excludes_label_at_cutoff(release_folder):
     assert "respondent_id" not in repr(release)
 
 
+def test_release_cli_inspection_never_loads_model(release_folder, monkeypatch, capsys):
+    from scripts.check_h7_release import main
+    folder, _, _, seal = release_folder
+    digest = seal()
+    monkeypatch.setattr(joblib, "load", lambda *args, **kwargs: pytest.fail("Inspection must not unpickle"))
+    assert main(["--run-dir", str(folder)]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["manifest_sha256"] == digest and not result["artifacts_verified"]
+    assert result["package_compatible"]
+    assert "FIXTURE-A" not in json.dumps(result) and str(folder) not in json.dumps(result)
+
+
+def test_release_cli_complete_verification(release_folder, capsys):
+    from scripts.check_h7_release import main
+    folder, _, _, seal = release_folder
+    digest = seal()
+    assert main(["--run-dir", str(folder), "--verify", "--trusted-root", str(folder),
+                 "--manifest-sha256", digest]) == 0
+    assert json.loads(capsys.readouterr().out)["artifacts_verified"] is True
+    assert main(["--run-dir", str(folder), "--verify", "--trusted-root", str(folder),
+                 "--manifest-sha256", "0" * 64]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["error_code"] == "MANIFEST_HASH_MISMATCH"
+    assert not result["artifacts_verified"]
+
+
 @pytest.mark.parametrize("failure, code", [
     ("root", "UNTRUSTED_RELEASE"), ("digest", "MANIFEST_HASH_MISMATCH"),
     ("version", "VERSION_MISMATCH"), ("artifact", "ARTIFACT_HASH_MISMATCH"),

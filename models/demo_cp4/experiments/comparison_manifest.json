@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "metrics_hash_mode": "utf8-lf-v1",
+  "run_id": "be122aa84b2013758760",
+  "metrics_sha256": "580680b636f88aa68011308ab83372b000381312359b64e1bda8b20372a6b804",
+  "model_file": "linear_regression_synthetic.joblib",
+  "model_sha256": "327eb82ea728ad312e6534a24fe4888c3d4d41c4f5a9bf9b98e1dc47f545ac71",
+  "target_approved": false
+}

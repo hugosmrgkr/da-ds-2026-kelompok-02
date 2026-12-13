@@ -1,5 +1,5 @@
 """Reproductions and regression evidence for the final P0/P1 audit."""
-import copy,json,shutil,subprocess
+import copy,json,os,shutil,subprocess
 from pathlib import Path
 import pandas as pd
 from sqlalchemy import select,update
@@ -56,10 +56,26 @@ def test_active_respondents_are_daily_ids_even_without_bp(loaded,warehouse_engin
     assert data['empty'] is False and data['empty_reason']=='no_valid_sessions'
 
 
-def test_private_paths_cannot_be_accidentally_added_to_git():
-    paths=['data/actual/respondents.csv','data/private/export.xlsx','backend/.env.local','frontend/.env.production','credentials.json']
+def test_private_paths_cannot_be_accidentally_added_to_git(tmp_path):
+    # A source ZIP has no .git. Test the distributed rules using Git itself in
+    # a disposable repository, without mutating the user's checkout/history.
+    subprocess.run(['git','init','--quiet',str(tmp_path)],check=True,capture_output=True)
+    shutil.copyfile(ROOT/'.gitignore',tmp_path/'.gitignore')
+    paths=['data/actual/respondents.csv','data/private/export.xlsx','data/raw/input.csv',
+           'backend/.env.local','frontend/.env.production','credentials.json',
+           'backups/warehouse.dump','data/private/model.joblib']
+    def check(path):
+        return subprocess.run(['git','-c','core.excludesFile='+os.devnull,
+                               'check-ignore','--no-index','-q','--',path],
+                              cwd=tmp_path,capture_output=True).returncode
     for path in paths:
-        assert subprocess.run(['git','check-ignore','--no-index','-q',path],cwd=ROOT).returncode==0,path
+        assert check(path)==0,path
+    # A blanket ignore rule must not make this test pass while hiding source,
+    # documented configuration templates, or the synthetic demo inputs.
+    for path in ['frontend/src/App.jsx','backend/app/main.py','.env.example',
+                 'backend/.env.example','deploy/production.env.example',
+                 'data/sample/Data_Harian_Sintetis.csv']:
+        assert check(path)==1,path
 
 
 def test_public_metadata_does_not_disclose_actual_source_name(
@@ -134,9 +150,18 @@ def test_actual_quality_gate_blocks_unreviewed_issues(warehouse_engine,prepared)
     from app.etl_control import apply_validated
     from app.pipeline import DataQualityError
     import pytest
+    from app.warehouse_audit import audit_warehouse
+    assert prepared[3]['pressure_anomalies']['flagged_sessions'] > 0
     with Session(warehouse_engine) as db:
-        with pytest.raises(DataQualityError,match='pending review'):
+        before = audit_warehouse(db)
+        with pytest.raises(DataQualityError,match='Quality gate aktual:') as rejected:
             apply_validated(db,*prepared,kind='actual')
+        assert ('pressure_anomalies=' + str(prepared[3]['pressure_anomalies']['flagged_sessions'])) in str(rejected.value)
+        assert 'Database tidak diubah' in str(rejected.value)
+        after = audit_warehouse(db)
+        assert after['counts'] == before['counts']
+        assert after['natural_content_sha256'] == before['natural_content_sha256']
+        assert after['source_kind'] == before['source_kind']
 
 
 def test_extreme_and_suspicious_inputs_are_not_silently_used(source_pair):

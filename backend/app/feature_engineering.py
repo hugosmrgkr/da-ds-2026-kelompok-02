@@ -52,12 +52,19 @@ def _features(rows: pd.DataFrame, profile: pd.Series, cutoff: pd.Timestamp) -> p
         stem = name.removesuffix("_avg")
         readings = rows[[f"{stem}1", f"{stem}2"]].apply(pd.to_numeric, errors="coerce")
         values[name] = readings.mean(axis=1, skipna=False)
-    if not np.isfinite(pd.DataFrame(values).to_numpy(dtype=float)).all():
+    pressure = pd.DataFrame(values).to_numpy(dtype=float)
+    # A preprocessing review flag is not permission to use a logically invalid
+    # pressure pair as model history. Do not clamp, swap, or impute BP values.
+    if (not np.isfinite(pressure).all() or not (pressure > 0).all()
+            or not (pressure[:, 0] > pressure[:, 1]).all()
+            or not (pressure[:, 2] > pressure[:, 3]).all()):
         return None
     conflict = rows["flag_smoking_conflict"]
     for name in NUMERIC[len(TARGETS):]:
         source = rows["smoke_count"].mask(conflict) if name == "smoke_count_eda" else rows[name]
         values[name] = pd.to_numeric(source, errors="raise").astype(float)
+        if np.isinf(values[name].to_numpy()).any():
+            raise ValueError("Non-finite lifestyle input")
     row = {f"{name}_D": float(series.iloc[-1]) for name, series in values.items()}
     row.update({f"{name}_mean3": float(series.mean()) for name, series in values.items()})
     for name in CATEGORICAL:
@@ -68,6 +75,8 @@ def _features(rows: pd.DataFrame, profile: pd.Series, cutoff: pd.Timestamp) -> p
         age = profile["age"]
         if pd.notna(age):
             row["umur_profil"] = float(age)
+            if not np.isfinite(row["umur_profil"]):
+                raise ValueError("Non-finite profile input")
     return pd.DataFrame([row], columns=FEATURES).astype({
         name: object if name in CATEGORICAL_FEATURES else float for name in FEATURES
     })
