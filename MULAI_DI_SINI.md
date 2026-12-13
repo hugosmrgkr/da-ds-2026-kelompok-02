@@ -13,7 +13,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\scripts\start_main.ps1 -H7 -LocalAccess
 ```
 
-Buka http://localhost:8090 dan tekan Ctrl+F5. `-LocalAccess` hanya untuk komputer pribadi/tepercaya:
+Buka http://localhost:8080 dan tekan Ctrl+F5. `-LocalAccess` hanya untuk komputer pribadi/tepercaya:
 port tetap terikat pada loopback, token admin dibaca dari file privat dan diteruskan oleh proxy lokal.
 Backend tetap memeriksa token, hash model, dan hak akses. Semua pengguna/proses di komputer yang sama
 berpotensi mengakses dashboard selama mode ini aktif; jangan gunakan untuk hosting atau komputer bersama.
@@ -54,7 +54,7 @@ py -3.12 scripts/configure_local_h7.py
 
 Nyalakan Docker Desktop terlebih dahulu. Konfigurator hanya memerlukan Python 3.12
 standar, tanpa instalasi library Python di host. Semua dependency aplikasi diinstal
-oleh Docker. Buka **http://localhost:8090**, lalu masuk menggunakan `ADMIN_TOKEN`
+oleh Docker. Buka **http://localhost:8080**, lalu masuk menggunakan `ADMIN_TOKEN`
 yang baru dibuat di **`data/private/access_tokens.txt`**. Token tersimpan lokal dan
 tidak dicetak pada log konfigurator. Pengulangan konfigurator mempertahankan
 password database serta token yang sudah valid.
@@ -185,12 +185,12 @@ docker @dc --profile tools run --rm maintenance python -m etl.import_data --sour
 docker @dc --profile tools run --rm maintenance python -m etl.import_data --source-kind actual --write-notebook
 ```
 
-Stack aktual baru memakai **project `tension-h7`, volume terpisah, port 8090**.
-Buka **http://localhost:8090**, masukkan token admin, lalu periksa Kelola Data dan
+Stack aktual baru memakai **project `tension-h7`, volume terpisah, port 8080**.
+Buka **http://localhost:8080**, masukkan token admin, lalu periksa Kelola Data dan
 Prediksi Tekanan Darah. Viewer tidak diberi akses individual aktual. Setelah ETL,
 muat ulang website agar metadata sumber dibaca kembali.
 Gunakan kembali `start_main.ps1 -H7` untuk menyalakan/restart stack aktual. Jika
-menjalankan `docker compose ... up` sendiri, atur `WEB_PORT=8090` agar tidak memakai
+menjalankan `docker compose ... up` sendiri, atur `WEB_PORT=8080` dan pastikan tidak terjadi konflik dengan
 port demo 8080 dari `.env`.
 
 `--write-notebook` mengisi warehouse kosong atau memverifikasi pemuatan ulang batch
