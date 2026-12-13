@@ -5,13 +5,19 @@
 - Issue: **#28 — A3.1: API Contract and Routing**
 - Branch kerja: `cp4/anggota-3`
 - Baseline: `3259ad2` (setelah PR #26 dan #27)
-- Versi draf: **1.0-rc3**
+- Versi draf: **1.0-rc4**
 
-**Status: DRAF UNTUK REVIEW A1/A2/A4.** Bagian CP4 ini adalah rancangan
-kontrak HTTP, bukan bukti endpoint aktual sudah tersedia atau disetujui tim.
-Ringkasan kontrak CP3/P2 di bagian terakhir berlaku sebagai referensi
-jalur demo lama, bukan definisi target penelitian CP4. Dokumen historis
-lengkap tetap dapat diperiksa melalui riwayat Git pada commit baseline.
+**Status: IMPLEMENTED AND LOCALLY TESTED — PENDING TEAM REVIEW.**
+
+Implementasi backend CP4 telah tersedia dan diuji menggunakan fixture
+rekaan serta PostgreSQL terisolasi. Persetujuan final kontrak bersama
+A1, A2 dan A4 masih diperlukan.
+
+Bukti pengujian, konfigurasi deployment, keterbatasan dan serah terima
+frontend tersedia pada [CP4_DEPLOYMENT.md](CP4_DEPLOYMENT.md).
+
+Validasi release model aktual, aktivasi warehouse utama, integrasi
+frontend dan deployment publik belum dinyatakan selesai.
 
 ## CP4.1 Tujuan dan kepemilikan
 
@@ -308,3 +314,46 @@ git show 3259ad2:docs/MODEL_INTEGRATION_CONTRACT.md
 
 Riwayat Git tidak diubah. Hasil pengujian lama bukan bukti pengujian CP4 pada
 versi sekarang.
+---
+
+# Status Implementasi dan Verifikasi CP4
+
+Pembaruan: 13 Desember 2026.
+
+## Bukti Pengujian
+
+| Pengujian | Hasil |
+| --- | --- |
+| Security | 52 passed |
+| Integrasi API | 71 passed |
+| Docker smoke test | PASS |
+| Full backend suite | 491 passed, 14 failed, 21 skipped |
+| Audit baseline | 14 kegagalan legacy terkonfirmasi |
+| PostgreSQL targeted tests | 41 passed |
+| PostgreSQL end-to-end | 1 passed |
+
+Empat kegagalan baru yang berkaitan dengan perubahan kontrak keamanan
+telah diselesaikan melalui penyesuaian assertion terhadap kebijakan
+akses aktual CP4.
+
+## Kebijakan Implementasi Aktual
+
+- Data aktual membutuhkan token admin yang sah.
+- AUTH_MODE=off tidak membuka data aktual.
+- Jalur synthetic dan actual tidak saling menggantikan.
+- Release model aktual yang tidak tersedia tidak menghasilkan
+  prediksi atau evaluasi rekaan.
+- Ekspor aktual dibatasi sesuai kebijakan otorisasi.
+
+## Status Review
+
+Kontrak ini belum merupakan persetujuan final seluruh anggota.
+
+Schema, capabilities, error code dan integrasi frontend perlu
+dikonfirmasi dalam review bersama A1, A2 dan A4.
+
+Pengujian release privat dan deployment production masih pending.
+Publikasi repository tetap mengikuti gate keamanan yang ditetapkan.
+
+Runbook dan laporan lengkap:
+[CP4_DEPLOYMENT.md](CP4_DEPLOYMENT.md).
