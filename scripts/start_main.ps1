@@ -7,7 +7,7 @@ if ($LocalAccess -and -not $H7) { throw '-LocalAccess hanya untuk H7 di komputer
 if ($Demo -and $H7) { throw 'Pilih -Demo atau -H7; keduanya memakai sumber berbeda.' }
 if ($LoadNotebook -and -not $H7) { throw '-LoadNotebook hanya digunakan bersama -H7.' }
 if (-not $ProjectName) { $ProjectName = $(if ($H7) { 'tension-h7' } else { 'tension-dashboard' }) }
-if ($Port -eq 0) { $Port = $(if ($H7) { 8090 } else { 8080 }) }
+if ($Port -eq 0) { $Port = 8080 }
 if ($Port -lt 1024 -or $Port -gt 65535) { throw 'Port harus berada pada 1024..65535.' }
 $savedWebPort = $env:WEB_PORT
 $savedLocalToken = $env:CP4_LOCAL_ADMIN_TOKEN
