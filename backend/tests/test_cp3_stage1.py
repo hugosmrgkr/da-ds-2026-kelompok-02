@@ -146,14 +146,41 @@ def test_database_updates_are_read_dynamically_and_id_is_exact(loaded,warehouse_
     assert one['kpis']['sessions']==60 and {p['respondent_id'] for p in one['participants']}=={'SIM001'}
 
 
-def test_actual_source_is_protected_with_same_serving_contract(loaded,warehouse_engine):
+def test_actual_source_is_protected_with_same_serving_contract(
+    loaded, warehouse_engine, monkeypatch
+):
+    # Akses aktual tetap ditolak meskipun flag izin aktif
+    # apabila autentikasi token tidak diaktifkan.
+    monkeypatch.setenv('AUTH_MODE', 'off')
+    monkeypatch.setenv('ALLOW_ACTUAL_DATA_VIEW', 'true')
+
     with Session(warehouse_engine) as db:
-        db.get(SourceState,1).source_kind='actual';db.commit()
-    meta=loaded.get('/api/meta').json()
-    assert meta['access_restricted'] and meta['participants'] is None
-    assert meta['respondent_ids']==meta['province']==[]
-    for path in ['/api/analytics','/api/quality','/api/data/export/sessions']:
-        assert loaded.get(path).status_code==403
+        db.get(SourceState, 1).source_kind = 'actual'
+        db.commit()
+
+    paths = [
+        '/api/meta',
+        '/api/analytics',
+        '/api/quality',
+        '/api/data-readiness',
+        '/api/data/export/sessions'
+    ]
+
+    for path in paths:
+        response = loaded.get(path)
+
+        assert response.status_code == 401
+
+        payload = response.json()
+
+        assert payload['error_code'] == 'AUTH_REQUIRED'
+        assert set(payload) == {'detail', 'error_code'}
+
+        assert response.headers['www-authenticate'] == 'Bearer'
+        assert response.headers['cache-control'] == 'no-store'
+
+        assert 'participants' not in payload
+        assert 'respondent_ids' not in payload
 
 
 def test_website_has_no_write_endpoints(loaded):

@@ -1,0 +1,48 @@
+
+name: toba-cp4-smoke
+
+services:
+  db:
+    image: postgres:16-alpine
+
+    environment:
+      POSTGRES_DB: toba_cp4_smoke
+      POSTGRES_USER: toba
+      POSTGRES_PASSWORD: cp4-smoke-local-only
+
+    volumes:
+      - smoke_pgdata:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U toba -d toba_cp4_smoke"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.cp4
+
+    environment:
+      APP_ENV: development
+      AUTH_MODE: "off"
+      ENABLE_IMPORT: "false"
+      ALLOW_ACTUAL_DATA_VIEW: "false"
+      DATABASE_URL: postgresql+psycopg://toba:cp4-smoke-local-only@db:5432/toba_cp4_smoke
+
+    ports:
+      - "127.0.0.1:8081:8000"
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health',timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  smoke_pgdata:

@@ -198,10 +198,25 @@ def test_api_missing_legacy_fingerprint_is_warned_not_claimed_matched(api, wareh
     assert any('Fingerprint batch' in note for note in data['notes'])
 
 
-def test_actual_dataset_stays_restricted(api, warehouse_engine):
+def test_actual_dataset_stays_restricted(
+    api, warehouse_engine, monkeypatch
+):
+    monkeypatch.setenv('AUTH_MODE', 'off')
+    monkeypatch.setenv('ALLOW_ACTUAL_DATA_VIEW', 'true')
+
     with Session(warehouse_engine) as db:
         db.get(SourceState, 1).source_kind = 'actual'
         db.commit()
-    assert api.get('/api/model/predict', params={'respondent_id': 'SIM001'}).status_code == 409
-    assert api.get('/api/model/comparison').json()['available'] is False
-    assert api.get('/api/analytics').status_code == 403
+
+    paths = [
+        '/api/model/predict?respondent_id=SIM001',
+        '/api/model/comparison',
+        '/api/analytics'
+    ]
+
+    for path in paths:
+        response = api.get(path)
+
+        assert response.status_code == 401
+        assert response.json()['error_code'] == 'AUTH_REQUIRED'
+        assert set(response.json()) == {'detail', 'error_code'}

@@ -1,31 +1,53 @@
-"""P2-06: autentikasi token + otorisasi peran, rate limiting, header keamanan, dan pagar konfigurasi produksi.
 
-Mode dikontrol lewat environment (dibaca per permintaan agar mudah diuji):
-  APP_ENV=development|staging|production   (default development)
-  AUTH_MODE=off|token                      (default off; WAJIB token pada production/staging)
-  VIEWER_TOKEN_SHA256 / ADMIN_TOKEN_SHA256 hash SHA-256 (hex) dari token; token asli tidak pernah disimpan di server.
-  CORS_ORIGINS=https://a.example,https://b.example  (tanpa wildcard pada production)
-  RATE_LIMIT_PER_MINUTE (default 240), AUTH_FAIL_LIMIT_PER_MINUTE (default 10)
+"""Security backend Toba Health Insight.
 
-Peran: viewer = baca analitik/model; admin = viewer + ekspor CSV + detail kualitas ETL.
+Autentikasi token, otorisasi peran, rate limiting,
+header keamanan, dan perlindungan akses data aktual CP4.
+
+Peran:
+- Viewer: akses layanan sintetis sesuai izin.
+- Admin: akses administratif dan data aktual jika
+  seluruh prasyarat keamanan terpenuhi.
 """
+
 import hashlib
 import hmac
 import os
 import re
 import time
+
 from collections import defaultdict, deque
-from fastapi import Request
+from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 
-PUBLIC_PATHS = {'/health', '/api/health'}
-ADMIN_PREFIXES = ('/api/data/export/', '/api/quality', '/api/data-readiness')
-DEFAULT_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:8080']
+
+PUBLIC_PATHS = {
+    '/health',
+    '/api/health'
+}
+
+ADMIN_PREFIXES = (
+    '/api/data/export/',
+    '/api/quality',
+    '/api/data-readiness'
+)
+
+DEFAULT_ORIGINS = [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://localhost:8080'
+]
+
 SECURE_ENVS = {'production', 'staging'}
 HEX64 = re.compile(r'^[0-9a-f]{64}$')
+
 _hits = defaultdict(deque)
 _fails = defaultdict(deque)
 
+
+# ============================================================
+# KONFIGURASI KEAMANAN
+# ============================================================
 
 def app_env():
     return os.getenv('APP_ENV', 'development').lower()
@@ -36,72 +58,221 @@ def auth_mode():
 
 
 def actual_view_allowed():
-    """Izin eksplisit menampilkan sumber AKTUAL di dashboard (default: tertutup).
+    """Memeriksa prasyarat konfigurasi akses data aktual.
 
-    Diaktifkan lewat ALLOW_ACTUAL_DATA_VIEW=true di .env. Pada staging/production aplikasi
-    sudah menolak start tanpa AUTH_MODE=token (lihat validate_runtime_config).
+    Fungsi ini bukan pengganti pemeriksaan otorisasi request.
     """
-    return os.getenv('ALLOW_ACTUAL_DATA_VIEW', 'false').strip().lower() == 'true'
+
+    viewer = os.getenv('VIEWER_TOKEN_SHA256', '')
+    admin = os.getenv('ADMIN_TOKEN_SHA256', '')
+
+    return (
+        os.getenv(
+            'ALLOW_ACTUAL_DATA_VIEW', 'false'
+        ).strip().lower() == 'true'
+        and auth_mode() == 'token'
+        and bool(HEX64.fullmatch(viewer))
+        and bool(HEX64.fullmatch(admin))
+        and not hmac.compare_digest(viewer, admin)
+    )
 
 
 def cors_origins():
     raw = os.getenv('CORS_ORIGINS')
-    return [o.strip() for o in raw.split(',') if o.strip()] if raw else list(DEFAULT_ORIGINS)
+
+    return (
+        [origin.strip() for origin in raw.split(',')
+         if origin.strip()]
+        if raw else list(DEFAULT_ORIGINS)
+    )
 
 
 def sha256_hex(token):
-    return hashlib.sha256(token.encode('utf-8')).hexdigest()
+    return hashlib.sha256(
+        token.encode('utf-8')
+    ).hexdigest()
 
 
 def validate_runtime_config():
-    """Gagal tertutup: aplikasi tidak boleh menyala di staging/production dengan konfigurasi tidak aman."""
+    """Menolak konfigurasi staging/production yang tidak aman."""
+
     if app_env() not in SECURE_ENVS:
         return
+
     problems = []
+
     if auth_mode() != 'token':
         problems.append('AUTH_MODE harus "token"')
-    viewer, admin = os.getenv('VIEWER_TOKEN_SHA256', ''), os.getenv('ADMIN_TOKEN_SHA256', '')
-    if not HEX64.match(viewer) or not HEX64.match(admin):
-        problems.append('VIEWER_TOKEN_SHA256 dan ADMIN_TOKEN_SHA256 harus hash SHA-256 heksadesimal 64 karakter')
+
+    viewer = os.getenv('VIEWER_TOKEN_SHA256', '')
+    admin = os.getenv('ADMIN_TOKEN_SHA256', '')
+
+    if not HEX64.fullmatch(viewer) or not HEX64.fullmatch(admin):
+        problems.append(
+            'VIEWER_TOKEN_SHA256 dan ADMIN_TOKEN_SHA256 '
+            'harus hash SHA-256 heksadesimal 64 karakter'
+        )
+
     elif hmac.compare_digest(viewer, admin):
-        problems.append('Token viewer dan admin tidak boleh sama')
-    if 'change-me' in os.getenv('DATABASE_URL', '') or not os.getenv('DATABASE_URL'):
-        problems.append('DATABASE_URL harus diisi dan tidak boleh memakai password default')
+        problems.append(
+            'Token viewer dan admin tidak boleh sama'
+        )
+
+    database_url = os.getenv('DATABASE_URL', '')
+
+    if not database_url or 'change-me' in database_url:
+        problems.append(
+            'DATABASE_URL harus diisi dan tidak boleh '
+            'memakai password default'
+        )
+
     origins = os.getenv('CORS_ORIGINS', '')
-    if not origins or '*' in origins or 'localhost' in origins or '127.0.0.1' in origins:
-        problems.append('CORS_ORIGINS harus eksplisit tanpa wildcard/localhost')
+
+    if (
+        not origins
+        or '*' in origins
+        or 'localhost' in origins
+        or '127.0.0.1' in origins
+    ):
+        problems.append(
+            'CORS_ORIGINS harus eksplisit tanpa wildcard/localhost'
+        )
+
     if os.getenv('ENABLE_IMPORT', 'false').lower() == 'true':
         problems.append('ENABLE_IMPORT harus false')
-    if problems:
-        raise RuntimeError('Konfigurasi tidak aman untuk ' + app_env() + ': ' + '; '.join(problems))
 
+    if problems:
+        raise RuntimeError(
+            'Konfigurasi tidak aman untuk '
+            + app_env()
+            + ': '
+            + '; '.join(problems)
+        )
+
+
+# ============================================================
+# RESPONS ERROR DAN OTORISASI DATA AKTUAL CP4
+# ============================================================
+
+class AccessError(HTTPException):
+    """HTTP exception dengan kode error yang konsisten."""
+
+    def __init__(
+        self,
+        status_code,
+        error_code,
+        detail,
+        headers=None
+    ):
+        super().__init__(
+            status_code=status_code,
+            detail=detail,
+            headers=headers
+        )
+
+        self.error_code = error_code
+
+
+def auth_required():
+    return AccessError(
+        status_code=401,
+        error_code='AUTH_REQUIRED',
+        detail='Autentikasi diperlukan.',
+        headers={'WWW-Authenticate': 'Bearer'}
+    )
+
+
+def access_denied():
+    return AccessError(
+        status_code=403,
+        error_code='ACCESS_DENIED',
+        detail='Akses ke sumber ini tidak diizinkan.'
+    )
+
+
+def access_error_response(exc):
+    return JSONResponse(
+        content={
+            'detail': exc.detail,
+            'error_code': exc.error_code
+        },
+        status_code=exc.status_code,
+        headers=exc.headers
+    )
+
+
+def require_actual_access(request: Request):
+    """Akses aktual membutuhkan token valid dan peran admin."""
+
+    role = getattr(request.state, 'role', None)
+
+    if auth_mode() != 'token' or role not in ('viewer', 'admin'):
+        raise auth_required()
+
+    if not actual_view_allowed() or role != 'admin':
+        raise access_denied()
+
+
+# ============================================================
+# RATE LIMITING
+# ============================================================
 
 def _client(request):
     forwarded = request.headers.get('x-forwarded-for')
-    return (forwarded.split(',')[0].strip() if forwarded and os.getenv('TRUST_PROXY', 'false') == 'true'
-            else (request.client.host if request.client else 'unknown'))
+
+    if (
+        forwarded
+        and os.getenv('TRUST_PROXY', 'false') == 'true'
+    ):
+        return forwarded.split(',')[0].strip()
+
+    return request.client.host if request.client else 'unknown'
 
 
 def _limited(store, key, limit, window=60):
     now = time.monotonic()
     bucket = store[key]
+
     while bucket and now - bucket[0] > window:
         bucket.popleft()
+
     if len(bucket) >= limit:
         return True
+
     bucket.append(now)
+
     return False
 
 
+# ============================================================
+# AUTENTIKASI TOKEN
+# ============================================================
+
 def role_for(request):
     header = request.headers.get('authorization', '')
+
     if not header.lower().startswith('bearer '):
         return None
-    digest = sha256_hex(header[7:].strip())
-    for role, env in (('admin', 'ADMIN_TOKEN_SHA256'), ('viewer', 'VIEWER_TOKEN_SHA256')):
+
+    token = header[7:].strip()
+
+    if not token:
+        return None
+
+    digest = sha256_hex(token)
+
+    for role, env in (
+        ('admin', 'ADMIN_TOKEN_SHA256'),
+        ('viewer', 'VIEWER_TOKEN_SHA256')
+    ):
         expected = os.getenv(env, '')
-        if HEX64.match(expected) and hmac.compare_digest(digest, expected):
+
+        if (
+            HEX64.fullmatch(expected)
+            and hmac.compare_digest(digest, expected)
+        ):
             return role
+
     return None
 
 
@@ -110,30 +281,115 @@ def reset_state():
     _fails.clear()
 
 
+# ============================================================
+# SECURITY MIDDLEWARE
+# ============================================================
+
 async def security_middleware(request: Request, call_next):
-    path, client = request.url.path, _client(request)
+    path = request.url.path
+    client = _client(request)
+
+    # Membatasi jumlah permintaan API.
     if path.startswith('/api') or path in PUBLIC_PATHS:
-        if _limited(_hits, client, int(os.getenv('RATE_LIMIT_PER_MINUTE', '240'))):
-            return _finish(JSONResponse({'detail': 'Terlalu banyak permintaan. Coba lagi sebentar.'}, status_code=429, headers={'Retry-After': '60'}))
-    if auth_mode() == 'token' and path not in PUBLIC_PATHS and path.startswith('/api') and request.method != 'OPTIONS':
-        limit = int(os.getenv('AUTH_FAIL_LIMIT_PER_MINUTE', '10'))
-        if len(_fails[client]) >= limit and _limited(_fails, client, limit):
-            return _finish(JSONResponse({'detail': 'Terlalu banyak percobaan autentikasi gagal.'}, status_code=429, headers={'Retry-After': '60'}))
+
+        if _limited(
+            _hits,
+            client,
+            int(os.getenv('RATE_LIMIT_PER_MINUTE', '240'))
+        ):
+            return _finish(
+                JSONResponse(
+                    content={
+                        'detail': (
+                            'Terlalu banyak permintaan. '
+                            'Coba lagi sebentar.'
+                        )
+                    },
+                    status_code=429,
+                    headers={'Retry-After': '60'}
+                )
+            )
+
+    # Memeriksa autentikasi pada endpoint yang dilindungi.
+    if (
+        auth_mode() == 'token'
+        and path not in PUBLIC_PATHS
+        and path.startswith('/api')
+        and request.method != 'OPTIONS'
+    ):
+        limit = int(
+            os.getenv('AUTH_FAIL_LIMIT_PER_MINUTE', '10')
+        )
+
+        if (
+            len(_fails[client]) >= limit
+            and _limited(_fails, client, limit)
+        ):
+            return _finish(
+                JSONResponse(
+                    content={
+                        'detail': (
+                            'Terlalu banyak percobaan '
+                            'autentikasi gagal.'
+                        )
+                    },
+                    status_code=429,
+                    headers={'Retry-After': '60'}
+                )
+            )
+
         role = role_for(request)
+
         if role is None:
             _limited(_fails, client, limit + 1000)
-            return _finish(JSONResponse({'detail': 'Autentikasi diperlukan.'}, status_code=401, headers={'WWW-Authenticate': 'Bearer'}))
+
+            return _finish(
+                access_error_response(auth_required())
+            )
+
+        # Endpoint administratif hanya dapat diakses admin.
         if path.startswith(ADMIN_PREFIXES) and role != 'admin':
-            return _finish(JSONResponse({'detail': 'Peran admin diperlukan untuk sumber ini.'}, status_code=403))
+            return _finish(
+                access_error_response(
+                    AccessError(
+                        status_code=403,
+                        error_code='ACCESS_DENIED',
+                        detail='Peran admin diperlukan untuk sumber ini.'
+                    )
+                )
+            )
+
         request.state.role = role
+
     return _finish(await call_next(request))
 
 
+# ============================================================
+# SECURITY HEADERS
+# ============================================================
+
 def _finish(response):
-    response.headers.setdefault('X-Content-Type-Options', 'nosniff')
-    response.headers.setdefault('X-Frame-Options', 'DENY')
-    response.headers.setdefault('Referrer-Policy', 'no-referrer')
-    response.headers.setdefault('Cache-Control', 'no-store')
+
+    response.headers.setdefault(
+        'X-Content-Type-Options', 'nosniff'
+    )
+
+    response.headers.setdefault(
+        'X-Frame-Options', 'DENY'
+    )
+
+    response.headers.setdefault(
+        'Referrer-Policy', 'no-referrer'
+    )
+
+    response.headers.setdefault(
+        'Cache-Control', 'no-store'
+    )
+
     if app_env() in SECURE_ENVS:
-        response.headers.setdefault('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
+        response.headers.setdefault(
+            'Strict-Transport-Security',
+            'max-age=31536000; includeSubDomains'
+        )
+
     return response
