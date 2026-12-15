@@ -623,3 +623,24 @@ test('CP4 manual ineligible selection survives same-context rerenders and resets
   assert.equal(renderer.root.findByProps({'aria-label':'ID prediksi model'}).props.value,'DEMO-002');
  }finally{await dispose()}
 });
+
+test('CP4 clean header preserves test provenance in footer and data management',async()=>{
+  try{
+    const message='Batch pengujian lokal dengan 60 timestamp asumsi; bukan hasil penelitian aktual terverifikasi atau diagnosis medis.';
+    await mount({metaData:{...cp4Meta,source:'DATA UJI / TIMESTAMP ASUMSI',message},dataOverride:cp4Analytics});
+    const status=renderer.root.findByProps({className:'source-banner'});
+    assert.equal(visible(status),'Muat ulang data');
+    assert.equal(renderer.root.findAllByProps({className:'batch-provenance'}).length,0);
+    assert.match(visible(renderer.root.findByType('footer')), /60 timestamp asumsi/);
+    assert.ok(visible(renderer.root.findByType('footer')).includes(message));
+    const dashboard=visible(renderer.root.findByType('main'));
+    assert.ok(dashboard.indexOf('Responden aktif')<dashboard.indexOf('Batch preprocessing:'));
+    await act(async()=>button('Kelola Data').props.onClick());await settle();
+    assert.equal(visible(renderer.root.findByProps({className:'batch-provenance-detail'})),message);
+  }finally{await dispose();}
+  try{
+    await mount({metaData:cp4Meta,dataOverride:cp4Analytics});
+    assert.doesNotMatch(visible(renderer.root.findByType('footer')), /timestamp asumsi/);
+    assert.match(visible(renderer.root.findByProps({className:'source-banner'})), /SUMBER DATA/);
+  }finally{await dispose();}
+});

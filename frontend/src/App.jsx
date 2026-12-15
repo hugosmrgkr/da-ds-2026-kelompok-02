@@ -117,11 +117,16 @@ export default function App(){
   else if(data)content=current();
   else if(!error)content=<Empty message="Belum ada data yang dapat dibaca dari warehouse."/>;
 
+  // Untuk batch uji yang aktif, keterangan sumber ditempatkan di footer
+  // dan Kelola Data; header hanya menampilkan tindakan muat ulang.
+  const assumedBatch=meta?.source_kind==='actual'&&meta?.source==='DATA UJI / TIMESTAMP ASUMSI'&&
+    !meta?.warehouse_empty&&!meta?.access_restricted&&meta?.capabilities?.analytics!==false;
+
   return <div className="app-shell">
     <Sidebar page={page} changePage={go} isOpen={menu} setOpen={setMenu}/>
     <main className="main-area" id="main-content">
       <Header page={page} meta={meta} setOpen={setMenu}/>
-      <div className="source-banner"><b>{!meta?'MEMUAT SUMBER':meta.warehouse_empty?'BELUM ADA DATA':meta.source_kind==='synthetic'?'DATA SINTETIS / SIMULASI':meta.source_kind==='actual'&&!meta.access_restricted?'DATA AKTUAL':'DATA TERBATAS'}</b><span>{meta?.message||'Menghubungkan dashboard ke warehouse.'}</span><button className="button light" type="button" onClick={reload} disabled={loading} title="Membaca ulang PostgreSQL; pemuatan data dilakukan lewat ETL manual.">Muat ulang data</button></div>
+      <div className="source-banner" style={assumedBatch?{justifyContent:"flex-end"}:undefined}>{assumedBatch?null:<><b>{!meta?'MEMUAT SUMBER':meta.warehouse_empty?'BELUM ADA DATA':meta.source_kind==='synthetic'?'DATA SINTETIS / SIMULASI':meta.source_kind==='actual'&&!meta.access_restricted?'SUMBER DATA':'DATA TERBATAS'}</b><span>{meta?.message||'Menghubungkan dashboard ke warehouse.'}</span></>}<button className="button light" type="button" onClick={reload} disabled={loading} title="Membaca ulang PostgreSQL; pemuatan data dilakukan lewat ETL manual.">Muat ulang data</button></div>
       {meta&&!meta.warehouse_empty&&!meta.access_restricted&&!baselinePage&&<FilterBar meta={meta} filters={filters} setFilters={setFilters} loading={loading}/>}
       {baselinePage&&<Notice>{meta?.source_kind==='actual'?'Prediksi H+7 menggunakan tiga hari histori untuk empat nilai pada satu tanggal D+7.':'Halaman baseline mempertahankan eksperimen ML sintetis yang tersedia.'} Metrik berasal dari artefak eksperimen; filter analitik tidak menghitung ulang model.</Notice>}
       {error&&<Notice tone="error">Gagal membaca data: {error} {accessDenied&&<button className="link-button" onClick={()=>{setToken('');setMeta(null);setData(null);setAuthRequired(true);setError('')}}>Ganti token akses</button>} <button className="link-button" type="button" onClick={reload}>Coba baca ulang</button></Notice>}
