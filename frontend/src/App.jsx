@@ -183,19 +183,18 @@ export default function App(){
   else if(data)content=current();
   else if(!error)content=<Empty message="Belum ada data yang dapat dibaca dari warehouse."/>;
 
+  // Untuk batch uji yang aktif, keterangan sumber ditempatkan di footer
+  // dan Kelola Data; header hanya menampilkan tindakan muat ulang.
+  const assumedBatch=meta?.source_kind==='actual'&&meta?.source==='DATA UJI / TIMESTAMP ASUMSI'&&
+    !meta?.warehouse_empty&&!meta?.access_restricted&&meta?.capabilities?.analytics!==false;
+
   return <div className="app-shell">
     <Sidebar page={page} changePage={go} isOpen={menu} setOpen={setMenu}/>
     <main className="main-area" id="main-content">
-      <Header page={page} meta={meta} setOpen={setMenu} publicView={publicPage}/>
-      <div className="source-banner">
-        <b>{publicPage?'CP4 PUBLIK':!meta?'MEMUAT SUMBER':meta.warehouse_empty?'BELUM ADA DATA':meta.source_kind==='synthetic'?'DATA SINTETIS / SIMULASI':meta.source_kind==='actual'&&!meta.access_restricted?'DATA AKTUAL':'DATA TERBATAS'}</b>
-        {hybrid&&<b>{reviewPreview?'PRATINJAU PRIVAT':isAdmin?'MODE ADMIN':publicCp4?'AKSES PUBLIK':'DEMO PUBLIK'}</b>}
-        {!publicPage&&<span>{meta?.message||'Menghubungkan dashboard ke warehouse.'}</span>}
-        {hybrid&&!reviewPreview&&<button type="button" className="button light" onClick={isAdmin?leaveAdmin:()=>go('Kelola Data')}>{isAdmin?'Keluar admin':'Login admin'}</button>}
-        <button className="button light" type="button" onClick={reload} disabled={loading} title={publicPage?'Membaca ulang rilis publik.':'Membaca ulang PostgreSQL; pemuatan data dilakukan lewat ETL manual.'}>Muat ulang data</button>
-      </div>
-      {meta&&!meta.warehouse_empty&&!meta.access_restricted&&!baselinePage&&(!publicCp4||page==='Kelola Data'&&isAdmin)&&<FilterBar meta={meta} filters={filters} setFilters={setFilters} loading={loading}/>}
-      {baselinePage&&!publicPage&&<Notice>{meta?.source_kind==='actual'?'Prediksi H+7 menggunakan tiga hari histori untuk empat nilai pada satu tanggal D+7.':'Halaman baseline mempertahankan eksperimen ML sintetis yang tersedia.'} Metrik berasal dari artefak eksperimen; filter analitik tidak menghitung ulang model.</Notice>}
+      <Header page={page} meta={meta} setOpen={setMenu}/>
+      <div className="source-banner"><b>{!meta?'MEMUAT SUMBER':meta.warehouse_empty?'BELUM ADA DATA':meta.source_kind==='synthetic'?'DATA SINTETIS / SIMULASI':meta.source_kind==='actual'&&!meta.access_restricted?'DATA AKTUAL':'DATA TERBATAS'}</b><span>{meta?.message||'Menghubungkan dashboard ke warehouse.'}</span><button className="button light" type="button" onClick={reload} disabled={loading} title="Membaca ulang PostgreSQL; pemuatan data dilakukan lewat ETL manual.">Muat ulang data</button></div>
+      {meta&&!meta.warehouse_empty&&!meta.access_restricted&&!baselinePage&&<FilterBar meta={meta} filters={filters} setFilters={setFilters} loading={loading}/>}
+      {baselinePage&&<Notice>{meta?.source_kind==='actual'?'Prediksi H+7 menggunakan tiga hari histori untuk empat nilai pada satu tanggal D+7.':'Halaman baseline mempertahankan eksperimen ML sintetis yang tersedia.'} Metrik berasal dari artefak eksperimen; filter analitik tidak menghitung ulang model.</Notice>}
       {error&&<Notice tone="error">Gagal membaca data: {error} {accessDenied&&<button className="link-button" onClick={()=>{setToken('');setMeta(null);setData(null);setAuthRequired(true);setError('')}}>Ganti token akses</button>} <button className="link-button" type="button" onClick={reload}>Coba baca ulang</button></Notice>}
       {modelError&&baselinePage&&<Notice tone="warning">Hasil eksperimen belum dapat dimuat: {modelError}. <button className="link-button" onClick={()=>setModelRevision(value=>value+1)}>Coba lagi</button></Notice>}
       {content}

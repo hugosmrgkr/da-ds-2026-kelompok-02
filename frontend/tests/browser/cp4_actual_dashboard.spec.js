@@ -18,14 +18,17 @@ async function ready(page){await expect(page.getByRole('button',{name:'Muat ulan
 async function go(page,name,mobile=false){if(mobile)await page.getByRole('button',{name:'Buka navigasi',exact:true}).click();await page.getByRole('navigation').getByRole('button',{name,exact:true}).click();await expect(page.getByRole('heading',{level:1})).toHaveText(name)}
 
 test('CP4 eight actual-contract pages render on desktop and mobile with synthetic fixture responses',async({page})=>{
- const errors=[];page.on('pageerror',error=>errors.push(error.message));const calls=await fixtures(page);
+ const errors=[];page.on('pageerror',error=>errors.push(error.message));const calls=await fixtures(page,{meta:{...cp4Meta,source:'DATA UJI / TIMESTAMP ASUMSI',message:'Batch pengujian lokal dengan 60 timestamp asumsi; bukan hasil penelitian aktual terverifikasi atau diagnosis medis.'}});
  await page.goto('/');await ready(page);
  await expect(page.locator('.kpi-value').first()).toHaveText('2');
  for(const mobile of [false,true]){
   if(mobile)await page.setViewportSize({width:390,height:844});
   for(const name of pages){
    await go(page,name,mobile);
-   await expect(page.locator('.source-banner')).toContainText('DATA AKTUAL');
+   await expect(page.locator('.source-banner')).toHaveText('Muat ulang data');
+   await expect(page.locator('.source-banner .batch-provenance')).toHaveCount(0);
+   await expect(page.locator('footer')).toContainText('60 timestamp asumsi');
+   if(name==='Kelola Data')await expect(page.locator('.batch-provenance-detail')).toContainText('60 timestamp asumsi');
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
    if(name==='Dashboard')await capture(page,mobile?'cp4-dashboard-mobile':'cp4-dashboard-desktop');
   }
